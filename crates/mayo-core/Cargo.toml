@@ -1,0 +1,23 @@
+[package]
+name = "mayo-core"
+version = "0.1.0"
+edition = "2021"
+authors = ["Onuros Network <dev@onuros.com>"]
+license = "MIT OR Apache-2.0"
+description = "High-performance MAYO-3 cryptographic engine (NIST Level 3 PQ Multivariate Quadratic Signature)"
+
+[dependencies]
+pq-mayo = { version = "0.6.0", default-features = false }
+zeroize = { version = "1.8", default-features = false, features = ["derive"] }
+blake3 = { version = "1.5", default-features = false }
+rand = { version = "0.10", default-features = false }
+rand_core = { version = "0.10", default-features = false }
+signature = { version = "3.0", default-features = false }
+hex = { version = "0.4", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+rand = "0.10"
+
+[features]
+default = ["std"]
+std = ["blake3/std", "zeroize/std", "hex/std", "rand/std"]
