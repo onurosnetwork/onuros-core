@@ -19,7 +19,7 @@
 | **Technical Whitepaper** | [https://onuros.com/whitepaper/](https://onuros.com/whitepaper/) | Cryptographic specifications and privacy coin matrix |
 | **GPU Mining Guide** | [https://onuros.com/mining/](https://onuros.com/mining/) | Solo node, Stratum mini-pools, and consumer GPU setups |
 | **Engineering Roadmap** | [https://onuros.com/roadmap/](https://onuros.com/roadmap/) | Chronological timeline to Q4 2027 Mainnet Genesis |
-| **X / Twitter** | [https://x.com/onuros_](https://x.com/onuros_) | Official development releases and research updates |
+| **X / Twitter** | [https://x.com/OnurosNetwrok](https://x.com/OnurosNetwrok) | Official development releases and research updates |
 
 ## Overview
 
