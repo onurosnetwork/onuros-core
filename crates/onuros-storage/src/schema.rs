@@ -24,6 +24,25 @@ pub const MERKLE_NODES_TABLE: TableDefinition<u64, &[u8; 32]> = TableDefinition:
 /// Table storing per-block atomic rollback undo records: `u64 -> &[u8]` (height -> serialized BlockUndo)
 pub const UNDO_TABLE: TableDefinition<u64, &[u8]> = TableDefinition::new("undo_journal");
 
+/// Table storing 116-byte compact note outputs for permanent Tier 2 wallet recovery:
+/// Key: packed u64 `(height << 16) | output_index` -> Value: `&[u8; 116]`
+/// Format: 32B Note Commitment + 32B Ephemeral Public Key + 52B Encrypted Ciphertext
+pub const COMPACT_OUTPUTS_TABLE: TableDefinition<u64, &[u8; 116]> = TableDefinition::new("compact_note_outputs");
+
+/// Packs block height and output index into a composite 64-bit key for compact outputs.
+#[inline(always)]
+pub fn encode_compact_output_key(height: u64, index: u16) -> u64 {
+    (height << 16) | (index as u64)
+}
+
+/// Unpacks block height and output index from a composite 64-bit key.
+#[inline(always)]
+pub fn decode_compact_output_key(key: u64) -> (u64, u16) {
+    let height = key >> 16;
+    let index = (key & 0xFFFF) as u16;
+    (height, index)
+}
+
 /// Table storing 32-byte compact block filters for oblivious Zero-Scan wallet sync: `u64 -> &[u8; 32]`
 pub const COMPACT_FILTERS_TABLE: TableDefinition<u64, &[u8; 32]> = TableDefinition::new("compact_block_filters");
 
@@ -74,4 +93,16 @@ mod tests {
         assert_eq!(level, unpacked_level);
         assert_eq!(index, unpacked_index);
     }
+    #[test]
+    fn test_compact_output_key_packing() {
+        let height = 55160u64;
+        let index = 42u16;
+
+        let packed = encode_compact_output_key(height, index);
+        let (unpacked_height, unpacked_index) = decode_compact_output_key(packed);
+
+        assert_eq!(height, unpacked_height);
+        assert_eq!(index, unpacked_index);
+    }
+
 }
