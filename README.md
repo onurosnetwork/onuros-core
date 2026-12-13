@@ -9,9 +9,21 @@
 
 ---
 
+## Official Resources
+
+| Resource | URL | Description |
+| :--- | :--- | :--- |
+| **Official Website** | [https://onuros.com](https://onuros.com) | Protocol portal, architecture, and network specs |
+| **Devnet Block Explorer** | [https://explorer.onuros.com](https://explorer.onuros.com) | Real-time block feed, tip RPC, and WebAssembly wallet |
+| **Developer Documentation** | [https://onuros.com/docs/](https://onuros.com/docs/) | Compilation guides, CLI flags, and JSON-RPC API specs |
+| **Technical Whitepaper** | [https://onuros.com/whitepaper/](https://onuros.com/whitepaper/) | Cryptographic specifications and privacy coin matrix |
+| **GPU Mining Guide** | [https://onuros.com/mining/](https://onuros.com/mining/) | Solo node, Stratum mini-pools, and consumer GPU setups |
+| **Engineering Roadmap** | [https://onuros.com/roadmap/](https://onuros.com/roadmap/) | Chronological timeline to Q4 2027 Mainnet Genesis |
+| **X / Twitter** | [https://x.com/onuros_](https://x.com/onuros_) | Official development releases and research updates |
+
 ## Overview
 
-**Onuros Core** is the flagship node implementation of the Onuros Network — a post-quantum, zero-knowledge layer-1 blockchain built from the ground up in Rust.
+**Onuros Core** is the flagship node implementation of the Onuros Network ,  a post-quantum, zero-knowledge layer-1 blockchain built from the ground up in Rust.
 
 ### Key Architectural Features
 * **Post-Quantum Cryptography:** NIST IR 8610 Level 3 **MAYO-3** multivariate polynomial digital signatures (616-byte signatures).
