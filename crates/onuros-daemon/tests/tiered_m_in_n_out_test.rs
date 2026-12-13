@@ -5,14 +5,14 @@ use onuros_protocol::{
     IncrementalMerkleTree, Note, TransactionTier, WormholePublicInputs,
 };
 use onuros_storage::WormholeStore;
-use wormhole_wallet::{build_tiered_transfer, TrackedNote, WalletAccount, WalletState};
+use onuros_wallet::{build_tiered_transfer, TrackedNote, WalletAccount, WalletState};
 
 #[test]
 fn test_tiered_multi_in_multi_out_end_to_end() {
     let mut rng = rand::rng();
     let store = WormholeStore::open_ephemeral().expect("store");
 
-    let account = WalletAccount::from_seed(wormhole_wallet::MasterSeed::from_bytes([0x44; 32])).expect("account");
+    let account = WalletAccount::from_seed(onuros_wallet::MasterSeed::from_bytes([0x44; 32])).expect("account");
     let my_addr = account.address();
 
     let recip1 = MayoKeyPair::generate(&mut rng).expect("recip 1");
@@ -60,7 +60,8 @@ fn test_tiered_multi_in_multi_out_end_to_end() {
             state_root: [0; 32],
             transactions_count: 3,
             aggregate_proof_hash: [0; 32],
-            target_bits: INITIAL_TARGET_BITS,
+            coinbase_commitment: [0u8; 32],
+                target_bits: INITIAL_TARGET_BITS,
             nonce: 0,
         },
         public_inputs: funding_pis,
@@ -126,7 +127,8 @@ fn test_tiered_multi_in_multi_out_end_to_end() {
             state_root: [0; 32],
             transactions_count: block2_pis.len() as u32,
             aggregate_proof_hash: [0; 32],
-            target_bits: INITIAL_TARGET_BITS,
+            coinbase_commitment: [0u8; 32],
+                target_bits: INITIAL_TARGET_BITS,
             nonce: 0,
         },
         public_inputs: block2_pis,

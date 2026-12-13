@@ -85,3 +85,9 @@ mod tests {
         assert_ne!(cm1, nf1);
     }
 }
+
+impl Default for Note {
+    fn default() -> Self {
+        Self::new(mayo_core::MayoAddress::from_raw_bytes([0u8; 32]), 0, [0u8; 32])
+    }
+}

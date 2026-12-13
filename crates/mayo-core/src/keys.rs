@@ -29,6 +29,10 @@ impl core::fmt::Display for MayoAddress {
 }
 
 impl MayoAddress {
+    pub const fn from_raw_bytes(bytes: [u8; MAYO3_ADDRESS_BYTES]) -> Self {
+        Self(bytes)
+    }
+
     /// Derives the 32-byte account address as BLAKE3(public_key_bytes)
     pub fn from_public_key_bytes(pk_bytes: &[u8; MAYO3_PUBLIC_KEY_BYTES]) -> Self {
         let mut hasher = blake3::Hasher::new();

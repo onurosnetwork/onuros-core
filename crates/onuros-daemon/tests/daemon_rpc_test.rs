@@ -16,12 +16,7 @@ async fn test_daemon_rpc_endpoints_and_block_production() {
     let mempool = Arc::new(Mempool::new());
     let (ws_sender, _) = broadcast::channel::<WsNotification>(100);
 
-    let state = AppState {
-        store: store.clone(),
-        mempool: mempool.clone(),
-        ws_sender: ws_sender.clone(),
-        address_notes: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
-    };
+    let state = AppState::new_test(store.clone(), mempool.clone());
     let app = create_router(state);
 
     // 1. GET /v1/chain/tip at genesis
@@ -64,7 +59,7 @@ async fn test_daemon_rpc_endpoints_and_block_production() {
     let sender = MayoKeyPair::generate(&mut rng).expect("sender");
     let recip = MayoKeyPair::generate(&mut rng).expect("recip");
 
-    let input_note = Note::new(sender.public_key.address(), 500_000, [0x01; 32]);
+    let input_note = Note::new(sender.public_key.address(), 550_000, [0x01; 32]);
     let leaf_idx = tree.append(input_note.commitment());
     let root = tree.root();
     let proof = tree.prove(leaf_idx).expect("proof");
@@ -77,7 +72,7 @@ async fn test_daemon_rpc_endpoints_and_block_production() {
         proof.clone(),
         root,
         out_note.clone(),
-        50_000,
+        100_000,
         &mut rng,
     )
     .expect("tx");

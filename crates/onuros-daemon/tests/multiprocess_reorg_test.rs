@@ -29,12 +29,7 @@ async fn spawn_test_node(port: u16) -> TestNodeInstance {
     let mempool = Arc::new(Mempool::new());
     let (ws_sender, _) = broadcast::channel::<WsNotification>(100);
 
-    let state = AppState {
-        store: store.clone(),
-        mempool: mempool.clone(),
-        ws_sender,
-        address_notes: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
-    };
+    let state = AppState::new_test(store.clone(), mempool.clone());
 
     let app = create_router(state);
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
@@ -102,7 +97,8 @@ async fn test_four_node_live_tcp_testbed_and_deep_nested_reorg() {
             state_root: [1; 32],
             transactions_count: 1,
             aggregate_proof_hash: [1; 32],
-            target_bits: INITIAL_TARGET_BITS,
+            coinbase_commitment: [0u8; 32],
+                target_bits: INITIAL_TARGET_BITS,
             nonce: 10,
         },
         public_inputs: vec![pi_a1],
@@ -121,6 +117,7 @@ async fn test_four_node_live_tcp_testbed_and_deep_nested_reorg() {
                 state_root: [(h as u8); 32],
                 transactions_count: 0,
                 aggregate_proof_hash: [(h as u8); 32],
+                coinbase_commitment: [0u8; 32],
                 target_bits: INITIAL_TARGET_BITS,
                 nonce: h * 10,
             },
@@ -146,6 +143,7 @@ async fn test_four_node_live_tcp_testbed_and_deep_nested_reorg() {
                 state_root: [(h as u8 + 50); 32],
                 transactions_count: 0,
                 aggregate_proof_hash: [(h as u8 + 50); 32],
+                coinbase_commitment: [0u8; 32],
                 target_bits: INITIAL_TARGET_BITS,
                 nonce: h * 100,
             },
@@ -219,7 +217,7 @@ async fn test_four_node_live_tcp_testbed_and_deep_nested_reorg() {
     template_mgr.update_template(t2);
 
     // Miner submitting solution for obsolete version 1 must be rejected
-    let stale_res = template_mgr.submit_solution(v1, mined.header.nonce);
+    let stale_res = template_mgr.submit_solution(v1, mined.header.nonce, onuros_protocol::Note::default());
     assert!(stale_res.is_err(), "Stale template solution must be rejected under rapid block turnover");
 
     // Clean shutdown of all 4 node tasks

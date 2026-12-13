@@ -11,7 +11,7 @@ use onuros_node::{
 };
 use onuros_protocol::{Note, WormholePublicInputs};
 use onuros_storage::{decode_block, encode_block, WormholeStore};
-use wormhole_wallet::PaymentReceipt;
+use onuros_wallet::PaymentReceipt;
 
 #[tokio::test]
 async fn test_multi_node_dos_pressure_recursive_sync_and_receipt_verification() {
@@ -31,10 +31,10 @@ async fn test_multi_node_dos_pressure_recursive_sync_and_receipt_verification() 
     // 1. FAST MEMPOOL ADMISSION & DOS REJECTION UNDER PRESSURE
     // =========================================================================
     let nf_dup = [0x55; 32];
-    assert!(mempool1.fast_preflight_check(&[nf_dup], 50).is_ok());
+    assert!(mempool1.fast_preflight_check(&[nf_dup], 100_000).is_ok());
 
     // Fee below network threshold rejected immediately in O(1)
-    assert!(mempool1.fast_preflight_check(&[[0x66; 32]], 5).is_err());
+    assert!(mempool1.fast_preflight_check(&[[0x66; 32]], 50_000).is_err());
 
     // =========================================================================
     // 2. BUILD STATE ON NODE 1 (Heights 1 to 5)
@@ -64,6 +64,7 @@ async fn test_multi_node_dos_pressure_recursive_sync_and_receipt_verification() 
                 state_root: [(h as u8); 32],
                 transactions_count: 1,
                 aggregate_proof_hash: [(h as u8); 32],
+                coinbase_commitment: [0u8; 32],
                 target_bits: INITIAL_TARGET_BITS,
                 nonce: h * 200,
             },

@@ -3,7 +3,7 @@
 use onuros_protocol::WormholePublicInputs;
 
 /// Canonical Block Header for Wormhole Chain
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct BlockHeader {
     pub previous_hash: [u8; 32],
     pub height: u64,
