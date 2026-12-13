@@ -31,7 +31,7 @@
 * **5.0-Second Cadence:** Low-latency block generation via 60-window Linear Weighted Moving Average (LWMA) difficulty adjustment.
 * **160-Byte Block Headers:** Canonical v2 headers binding state root, aggregate STARK hash, and miner coinbase commitment.
 * **Consensus Finality:** Hard finality depth cap (`MAX_REORG_DEPTH = 100` blocks, ~8.3 minutes), permanently preventing 51% deep history rewrites.
-* **Stateless Storage Pruning:** Purges historical transaction payloads and undo journals older than 1,000 blocks, maintaining an ultra-lean $< 2\text{ GB}$ node footprint.
+* **OIP-1 Three-Tier Storage Architecture:** Retains full consensus state and 116-byte compact outputs permanently for wallet recovery, bounding annual growth to just ~1.25 GB/year with opt-in witness pruning (`--prune`).
 * **BIP 157/158 Compact Block Filters:** 32-byte server-side GCS filters enabling sub-second, zero-query-leakage wallet balance synchronization.
 * **Economic Anti-Spam Security:** Mandatory minimum fee of `0.001 ONRS` (100,000 atomic units) with fee distribution to miners.
 * **Decentralized Mini-Pools:** Protocol-native share coordinator with PPLNS multi-coinbase distributions.
@@ -84,7 +84,7 @@ The compiled node binary will be available at `./target/release/onuros-daemon` (
   --db /var/lib/onuros/node.redb
 ```
 
-### Mining Node with Stateless Pruning (< 2 GB Disk)
+### Mining Node with Opt-In Witness Pruning (OIP-1 Bounded Storage)
 ```bash
 ./target/release/onuros-daemon \
   --bind 0.0.0.0 \
@@ -93,7 +93,7 @@ The compiled node binary will be available at `./target/release/onuros-daemon` (
   --db /var/lib/onuros/node.redb \
   --mine \
   --assemble-interval 5 \
-  --prune-after 1000
+  --prune
 ```
 
 ---
