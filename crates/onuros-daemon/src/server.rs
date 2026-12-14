@@ -36,6 +36,23 @@ pub struct AppState {
     pub address_notes: Arc<parking_lot::RwLock<std::collections::HashMap<String, Vec<ScannedNoteDto>>>>,
     pub faucet_rate_limiter: Arc<parking_lot::RwLock<std::collections::HashMap<String, u64>>>,
 }
+impl AppState {
+    pub fn new_test(store: WormholeStore, mempool: Arc<Mempool>) -> Self {
+        let (ws_sender, _) = broadcast::channel(128);
+        let template_manager = Arc::new(onuros_node::TemplateManager::new());
+        let mini_pool = Arc::new(onuros_node::MiniPoolCoordinator::new(template_manager.clone()));
+        Self {
+            store,
+            mempool,
+            template_manager,
+            mini_pool,
+            ws_sender,
+            address_notes: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
+            faucet_rate_limiter: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
+        }
+    }
+}
+
 
 async fn cors_middleware(req: Request, next: Next) -> Response {
     let mut response = next.run(req).await;
