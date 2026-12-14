@@ -3,7 +3,7 @@
 > **The Post-Quantum Private Layer-1 Blockchain with 5.0s STARK Finality, MAYO-3 Cryptography & Sub-Second Zero-Scan Synchronization**
 
 [![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-44%20passing-brightgreen.svg)]()
+[![CI Test Suite](https://github.com/onurosnetwork/onuros-core/actions/workflows/ci.yml/badge.svg)](https://github.com/onurosnetwork/onuros-core/actions/workflows/ci.yml)
 [![Consensus](https://img.shields.io/badge/consensus-LWMA%20PoW%20(5.0s)-cyan.svg)]()
 [![Post--Quantum](https://img.shields.io/badge/quantum--safe-MAYO--3%20Level%203-purple.svg)]()
 [![Live Explorer](https://img.shields.io/badge/live-explorer.onuros.com-brightgreen.svg)](https://explorer.onuros.com)
@@ -111,4 +111,5 @@ Dual-licensed under either of:
 * MIT License ([LICENSE-MIT](LICENSE-MIT))
 
 at your option.
+
 
