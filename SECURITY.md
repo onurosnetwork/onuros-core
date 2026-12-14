@@ -1,57 +1,66 @@
-# Security Policy
+# Security Policy: Onuros Network
 
-The Onuros Privacy Lab takes the security, cryptographic soundness, and consensus integrity of the Onuros Network with utmost seriousness. We appreciate the responsible disclosure of any vulnerabilities by security researchers, cryptographers, and independent developers.
-
----
-
-## 1. Supported Versions
-
-We actively maintain and provide security patches for the following versions:
-
-| Version | Status | Security Patches |
-| :--- | :---: | :--- |
-| **`main` (devnet tip)** | **Supported** | All active security fixes |
-| **`v0.1.0-devnet`** | **Supported** | Tagged release candidate updates |
-| `< v0.1.0` | End of Life | Not supported |
+The Onuros Network engineering team adheres to rigorous security and formal verification standards across all consensus, cryptographic, and network software. This document outlines our vulnerability disclosure policy, formal cryptographic security bounds, and audit practices.
 
 ---
 
-## 2. Reporting a Vulnerability
+## Supported Versions
 
-**Please do NOT report security vulnerabilities through public GitHub issues.**
-
-To report a vulnerability responsibly:
-1. Email your findings directly to **`security@onuros.com`**.
-2. Include a detailed technical description of the attack vector, reproduction steps, and a proof-of-concept (PoC) script or test case where applicable.
-3. If reporting cryptographic timing or side-channel vulnerabilities, please specify your hardware and OS environment.
-
-### Acknowledgement & SLA
-* **Initial Response:** Within **24 hours** of submission.
-* **Triage & Reproduction:** Within **72 hours**.
-* **Remediation Timeline:** Patches are coordinated and deployed within a mutually agreed disclosure window before public release.
+| Version | Supported | Consensus Status | Cryptographic Signatures | STARK Prover |
+| :--- | :---: | :---: | :--- | :--- |
+| **`v0.1.x` (Devnet/Beta)** | **Yes** | Active Mainnet Seed | MAYO-3 (NIST Level 3) | Plonky3 (KoalaBear) |
+| `< v0.1.0` | No | Deprecated Prototypes | Pre-MAYO / Legacy | Prototype Only |
 
 ---
 
-## 3. Scope of Security Program
+## Reporting a Security Vulnerability
 
-We are primarily interested in vulnerabilities impacting the following cryptographic and consensus boundaries:
+If you discover a potential vulnerability in Onuros Core, consensus rules, cryptographic circuits, or the web suite, please disclose it responsibly. **Do not create public GitHub issues for sensitive vulnerabilities.**
 
-### In-Scope:
-* **Post-Quantum Cryptography:** Exploits in NIST Level 3 MAYO-3 signature verification, polynomial solvers, or side-channel leakage.
-* **Zero-Knowledge Soundness:** Proof forgery, AIR constraint under-constrained bugs, or polynomial identity verification bypasses in Plonky3 over the 31-bit KoalaBear field ($p = 2^{31} - 2^{24} + 1$).
-* **State & Nullifier Integrity:** Double-spending attacks, nullifier collision vulnerabilities, or Merkle tree manipulation in `onuros-storage`.
-* **Consensus & Fork Choice:** 51% reorg depth cap circumvention (`MAX_REORG_DEPTH = 100`), LWMA-60 difficulty adjustment exploits, or Median Time Past (MTP) manipulation.
-* **P2P Gossip & Mempool:** Remotely triggerable panic conditions, unbounded memory allocations, or DoS vectors in peer wire message handlers.
-
-### Out-of-Scope:
-* Social engineering or phishing targeting Onuros contributors.
-* Physical access attacks against node operators.
-* Simple volume-based HTTP/RPC flooding without protocol exploit.
+* **Security Contact:** `security@onuros.com`
+* **Response Window:** Our security team acknowledges all vulnerability reports within **24 hours** and provides a technical remediation timeline within **72 hours**.
+* **Coordinated Disclosure:** We request that reporters maintain confidentiality until a patch has been released to network validators and node operators.
 
 ---
 
-## 4. Bug Bounty Program
+## Cryptographic Guarantees & Threat Model
 
-Researchers who discover qualifying vulnerabilities and adhere to responsible disclosure guidelines are eligible for bug bounty recognition and compensation proportional to the severity of the issue (Critical, High, Medium, Low) evaluated under the CVSS v3 framework.
+### 1. Post-Quantum Signatures (MAYO-3)
+* **Standard:** NIST IR 8610 Round 3 candidate **MAYO-3** (UOV multivariate polynomial scheme).
+* **Security Level:** NIST Category 3 (equivalent to AES-192 in classical and quantum hardness).
+* **Side-Channel Protections:**
+  * Constant-time equality checks using `subtle::ConstantTimeEq` across all polynomial evaluations and signature checks to prevent timing attacks.
+  * Explicit memory zeroization via `zeroize::ZeroizeOnDrop` ensuring private keys and intermediate polynomial coefficients are scrubbed from RAM immediately after use.
+* **Known Answer Tests (KAT):** Validated against the official NIST Round 3 known-answer test vectors.
 
-Thank you for helping secure the future of post-quantum financial privacy.
+### 2. Zero-Knowledge STARKs & In-Circuit Formal Bounds
+* **Proof System:** Transparent, recursive Plonky3 STARKs over the **KoalaBear prime field** ($p = 2^{31} - 2^{24} + 1 = 2,130,706,433$).
+* **Finite-Field Overflow Protection:** Strict 29-bit range-check polynomial decomposition ($< 2^{29} < p/2$) is enforced across all balance calculations, eliminating finite-field wrap-around or negative-balance inflation attacks.
+* **Zero Trusted Setup:** Transparent polynomial commitments using FRI (Fast Reed-Solomon Interactive Oracle Proofs of Proximity) over field extensions achieving $> 100\text{ bits}$ of conjectured post-quantum soundness.
+
+### 3. Consensus & Finality Protections
+* **Reorganization Horizon (`MAX_REORG_DEPTH = 100`):** Blocks older than 100 blocks (~8.3 minutes) achieve irreversible consensus finality. Any incoming peer branch attempting to reorg deeper than 100 blocks is automatically rejected as invalid.
+* **Anti-Hijacking Coinbase Commitment:** Each block header binds the miner's personal coinbase note commitment in the 160-byte canonical header, preventing unauthorized proxy nodes from modifying block payouts.
+* **Anti-DDoS Mempool Fee:** A mandatory minimum fee of `0.001 ONRS` (100,000 atomic units) is enforced in $O(1)$ preflight filters before signature verification, preventing CPU and RAM exhaustion attacks.
+
+---
+
+## Secure Installation & Verification
+
+For production environments, we recommend verifying cryptographic checksums or building from source:
+
+1. **Build from Source (Recommended for Auditors):**
+   ```bash
+   git clone https://github.com/onurosnetwork/onuros.git
+   cd onuros
+   cargo build --release -p onuros-daemon
+   ```
+
+2. **Published Binary SHA-256 Verification:**
+   Always verify the SHA-256 checksum of pre-compiled binaries before execution against the published hashes in our [Downloads Center](https://explorer.onuros.com).
+
+3. **Inspectable Installer Script:**
+   The automated quickstart script at `https://onuros.com/install.sh` can be reviewed before execution:
+   ```bash
+   curl -sSf https://onuros.com/install.sh | less
+   ```
