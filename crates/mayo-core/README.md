@@ -1,4 +1,4 @@
-# `mayo-core`: Pure Rust Post-Quantum MAYO-3 Signature Scheme
+# `mayo-core`: Rust Wrapper for pq-mayo Post-Quantum MAYO-3 Signature Scheme
 
 > **NIST IR 8610 Level 3 Multivariate Polynomial Digital Signatures with Constant-Time Arithmetic & Zeroize Memory Scrubbing**
 
@@ -29,7 +29,7 @@
    All polynomial coefficient comparisons and signature verification checks utilize `subtle::ConstantTimeEq` to prevent timing and cache side-channel attacks.
 2. **Automatic Secret Zeroization:**
    Secret key structures implement `zeroize::ZeroizeOnDrop` and `zeroize::Zeroize` to ensure all private polynomial seeds and ephemeral matrices are immediately overwritten with zeros upon exiting scope.
-3. **Pure Rust / `no_std` Architecture:**
+3. **Rust Wrapper for pq-mayo / `no_std` Architecture:**
    Compiles with `#![no_std]` and `alloc`, making it directly embeddable in embedded devices, SGX enclaves, and WebAssembly browser engines (`wasm32-unknown-unknown`).
 4. **NIST Known Answer Tests (KAT):**
    Full test suites validate deterministically generated signature outputs against official NIST KAT test vectors.
@@ -48,3 +48,4 @@ cargo test --test benchmark -- --nocapture
 ## License
 
 Dual-licensed under MIT or Apache-2.0.
+
