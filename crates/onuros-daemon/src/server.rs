@@ -418,53 +418,11 @@ async fn get_chain_tip(State(state): State<AppState>) -> Result<Json<ChainTipRes
 }
 
 /// GET /v1/chain/genesis
-async fn get_genesis_info(State(state): State<AppState>) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
+async fn get_genesis_info(State(_state): State<AppState>) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
     let summary = onuros_node::get_genesis_summary();
-    let current_mtp = state
-        .store
-        .get_chain_tip()
-        .ok()
-        .flatten()
-        .and_then(|(h, _)| state.store.get_block_by_height(h).ok().flatten().map(|b| b.header.timestamp))
-        .unwrap_or(0);
-
-    let allocations: Vec<_> = summary
-        .allocations
-        .into_iter()
-        .map(|alloc| {
-            let is_locked = current_mtp < alloc.unlock_timestamp;
-            let time_until_unlock_secs = if is_locked {
-                alloc.unlock_timestamp.saturating_sub(current_mtp)
-            } else {
-                0
-            };
-            serde_json::json!({
-                "index": alloc.index,
-                "address": alloc.address,
-                "amount_onrs": alloc.amount_onrs,
-                "amount_atomic": alloc.amount_atomic,
-                "unlock_timestamp": alloc.unlock_timestamp,
-                "unlock_month": alloc.unlock_month,
-                "note_commitment_hex": alloc.note_commitment_hex,
-                "is_locked": is_locked,
-                "time_until_unlock_secs": time_until_unlock_secs,
-            })
-        })
-        .collect();
-
-    Ok(Json(serde_json::json!({
-        "network": "Onuros Wormhole Post-Quantum Testnet",
-        "total_main_supply_onrs": summary.total_main_supply_onrs,
-        "team_premine_total_onrs": summary.team_premine_total_onrs,
-        "team_premine_percent": summary.team_premine_percent,
-        "pow_mined_total_onrs": summary.pow_mined_total_onrs,
-        "pow_mined_percent": summary.pow_mined_percent,
-        "genesis_timestamp": summary.genesis_timestamp,
-        "timelock_cliff_months": summary.timelock_cliff_months,
-        "vesting_schedule_description": summary.vesting_schedule_description,
-        "current_consensus_mtp": current_mtp,
-        "allocations": allocations,
-    })))
+    let val = serde_json::to_value(&summary)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(val))
 }
 
 /// GET /v1/chain/block/:height
