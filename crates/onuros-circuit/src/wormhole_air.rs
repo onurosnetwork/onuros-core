@@ -13,9 +13,9 @@ pub const BITS_PER_VAL: usize = BITS_LO + BITS_HI; // 29 bits total (< 2^29 = 53
 pub const TOTAL_RANGE_BITS: usize = BITS_PER_VAL * 3; // 29 * 3 = 87 bits
 pub const WORMHOLE_AIR_WIDTH: usize = WORMHOLE_AIR_BASE_COLS + TOTAL_RANGE_BITS; // 11 + 87 = 98 columns
 
-pub const MULTI_SLOT_BASE_COLS: usize = 8;
-pub const MULTI_SLOT_RANGE_BITS: usize = BITS_PER_VAL * 3; // 29 in + 29 out + 29 fee = 87 bits
-pub const MULTI_SLOT_AIR_WIDTH: usize = MULTI_SLOT_BASE_COLS + MULTI_SLOT_RANGE_BITS; // 8 + 87 = 95 columns
+pub const MULTI_SLOT_BASE_COLS: usize = 9;
+pub const MULTI_SLOT_RANGE_BITS: usize = BITS_PER_VAL * 5; // input, output, fee, cumulative input, cumulative output
+pub const MULTI_SLOT_AIR_WIDTH: usize = MULTI_SLOT_BASE_COLS + MULTI_SLOT_RANGE_BITS; // 9 + 145 = 154 columns
 
 /// Reconstructs a field expression from an array of boolean bit variables.
 pub fn reconstruct_bits<AB: AirBuilder>(bits: &[AB::Var]) -> AB::Expr {
@@ -113,13 +113,12 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         let in_val = local[0];
         let out_val = local[1];
         let fee = local[2];
-        let acc = local[3];
-        let is_active = local[4];
-        let is_final = local[5];
-        let in_is_dummy = local[6];
-        let out_is_dummy = local[7];
-
-        let next_acc = next[3];
+        let input_total = local[3];
+        let output_total = local[4];
+        let is_active = local[5];
+        let is_final = local[6];
+        let in_is_dummy = local[7];
+        let out_is_dummy = local[8];
 
         // 1. Boolean flags and canonical inactive rows.
         builder.assert_bool(is_active);
@@ -137,10 +136,13 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         // The first row must start the transaction; inactive padding is a
         // suffix and can never be followed by another active slot.
         builder.when_first_row().assert_eq(is_active, AB::Expr::ONE);
-        builder.when_first_row().assert_eq(acc, AB::Expr::ZERO);
+        builder.when_first_row().assert_eq(input_total, in_val);
+        builder.when_first_row().assert_eq(output_total, out_val);
         builder.when(is_final).assert_eq(is_active, AB::Expr::ONE);
 
-        // 2. Range decomposition: 87 boolean bits (29 in + 29 out + 29 fee).
+        // 2. Range decomposition: five 29-bit values (inputs, outputs, fee,
+        // cumulative inputs, cumulative outputs). The cumulative totals prevent
+        // modular wraparound when many individually-valid notes are combined.
         let bit_cols = &local[MULTI_SLOT_BASE_COLS..MULTI_SLOT_AIR_WIDTH];
         for &bit in bit_cols {
             builder.assert_bool(bit);
@@ -160,6 +162,16 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         let recon_fee_hi = reconstruct_bits::<AB>(&bit_cols[73..87]);
         let recon_fee = recon_fee_lo + recon_fee_hi * AB::Expr::from_u32(1 << 15);
         builder.assert_eq(fee, recon_fee);
+
+        let recon_input_total_lo = reconstruct_bits::<AB>(&bit_cols[87..102]);
+        let recon_input_total_hi = reconstruct_bits::<AB>(&bit_cols[102..116]);
+        let recon_input_total = recon_input_total_lo + recon_input_total_hi * AB::Expr::from_u32(1 << 15);
+        builder.assert_eq(input_total, recon_input_total);
+
+        let recon_output_total_lo = reconstruct_bits::<AB>(&bit_cols[116..131]);
+        let recon_output_total_hi = reconstruct_bits::<AB>(&bit_cols[131..145]);
+        let recon_output_total = recon_output_total_lo + recon_output_total_hi * AB::Expr::from_u32(1 << 15);
+        builder.assert_eq(output_total, recon_output_total);
 
         // 3. Dummy slot value checks: Dummy slots MUST have 0 value
         builder.when(in_is_dummy).assert_eq(in_val, AB::Expr::ZERO);
@@ -194,18 +206,26 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
             .when(not_final)
             .assert_eq(next[2], fee);
 
-        // When not final: next_acc == acc + in_val - out_val.
+        // Cumulative input/output totals advance independently. Each total is
+        // range-checked to 29 bits on every row, so neither sum can wrap modulo
+        // the KoalaBear field before the final equality is checked.
         builder
             .when_transition()
             .when(is_active)
-            .when(AB::Expr::ONE - is_final.into())
-            .assert_eq(next_acc, acc + in_val - out_val);
+            .when(not_final.clone())
+            .assert_eq(next[3], input_total + next[0]);
+        builder
+            .when_transition()
+            .when(is_active)
+            .when(not_final)
+            .assert_eq(next[4], output_total + next[1]);
 
-        // When final: current balance must equal the single transaction fee.
+        // Final cumulative values satisfy exact conservation. Both sides are
+        // below 2^30, which is less than the KoalaBear modulus.
         builder
             .when(is_active)
             .when(is_final)
-            .assert_eq(acc + in_val - out_val, fee);
+            .assert_eq(input_total, output_total + fee);
     }
 }
 
