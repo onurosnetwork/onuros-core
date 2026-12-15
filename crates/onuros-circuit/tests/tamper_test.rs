@@ -145,13 +145,7 @@ fn test_edge_case_mayo_air_out_of_field_nibble_rejected() {
 
     // Limb s_i = 16 is outside GF(16) (only 0..15 allowed in 4 bits)
     let terms = vec![(Val::new(16), Val::new(5), Val::new(2), Val::new(1))];
-    let trace_mat = generate_mayo_air_trace(&terms, 8).expect("valid MAYO terms");
-
-    let res = prove(&config, &air, trace_mat, &[]);
-    if let Ok(proof) = res {
-        let verify_res = verify(&config, &air, &proof, &[]);
-        assert!(verify_res.is_err(), "Out-of-field limb 16 in MAYO AIR MUST fail 4-bit nibble check");
-    }
+    assert!(generate_mayo_air_trace(&terms, 8).is_err(), "out-of-range MAYO limbs must be rejected before trace construction");
 }
 
 #[test]
@@ -255,37 +249,11 @@ fn test_edge_case_domain_separation_uniqueness() {
 }
 
 #[test]
-fn test_tamper_checkpoint_initial_root_mismatch_fails() {
-    let initial_root = [0x11; 32];
-    let final_root = [0x99; 32];
-    let checkpoint = onuros_circuit::stark_engine::prove_checkpoint_recursive(
-        1,
-        10,
-        initial_root,
-        &[],
-        final_root,
-        [0xAA; 32],
-        100,
-    )
-    .expect("create checkpoint");
-
-    // Valid passes
-    assert!(onuros_circuit::stark_engine::verify_checkpoint_recursive(&checkpoint).is_ok());
-
-    // Tamper with initial state root
-    let mut tampered = checkpoint.clone();
-    tampered.initial_state_root = [0x12; 32];
-    assert!(onuros_circuit::stark_engine::verify_checkpoint_recursive(&tampered).is_err());
-
-    // Tamper with final state root
-    let mut tampered2 = checkpoint.clone();
-    tampered2.final_state_root = [0x98; 32];
-    assert!(onuros_circuit::stark_engine::verify_checkpoint_recursive(&tampered2).is_err());
-
-    // Tamper with nullifier accumulator
-    let mut tampered3 = checkpoint;
-    tampered3.nullifier_accumulator = [0xAB; 32];
-    assert!(onuros_circuit::stark_engine::verify_checkpoint_recursive(&tampered3).is_err());
+fn test_checkpoint_proving_fails_closed_without_recursive_verifier() {
+    let result = onuros_circuit::stark_engine::prove_checkpoint_recursive(
+        1, 10, [0x11; 32], &[], [0x99; 32], [0xAA; 32], 100,
+    );
+    assert!(result.is_err(), "checkpoint proving must remain disabled until real recursive verification exists");
 }
 
 #[test]
