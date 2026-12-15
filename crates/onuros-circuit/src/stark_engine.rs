@@ -461,25 +461,34 @@ mod tests {
 
         // Adversarial witness mutations must fail at the AIR constraint layer.
         // A 1-input/2-output transaction has two active rows followed by padding.
+        let rejects_invalid_trace = |bad_trace| {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                prove(&config, &air, bad_trace, &[])
+            })) {
+                Err(_) => true,       // Plonky3's debug constraint checker panics.
+                Ok(result) => result.is_err(),
+            }
+        };
+
         let mut bad_fee_bit = trace.clone();
         let fee_low_bit_column = 9 + 58;
         bad_fee_bit.values[fee_low_bit_column] = Val::new(1);
         assert!(
-            prove(&config, &air, bad_fee_bit, &[]).is_err(),
+            rejects_invalid_trace(bad_fee_bit),
             "fee bit decomposition tampering must be rejected"
         );
 
         let mut active_after_padding = trace.clone();
         active_after_padding.values[2 * MULTI_SLOT_AIR_WIDTH + 5] = Val::new(1);
         assert!(
-            prove(&config, &air, active_after_padding, &[]).is_err(),
+            rejects_invalid_trace(active_after_padding),
             "an active slot after padding must be rejected"
         );
 
         let mut missing_final_marker = trace.clone();
         missing_final_marker.values[MULTI_SLOT_AIR_WIDTH + 6] = Val::new(0);
         assert!(
-            prove(&config, &air, missing_final_marker, &[]).is_err(),
+            rejects_invalid_trace(missing_final_marker),
             "a trace without a final-slot marker must be rejected"
         );
     }
