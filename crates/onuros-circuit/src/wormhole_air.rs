@@ -211,7 +211,7 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         for bit in 13..16 {
             builder.when(is_active).assert_eq(statement_bits[54 * 16 + bit], AB::Expr::ZERO);
         }
-        let public_fee = public_values[53] + public_values[54] * AB::Expr::from_u32(1 << 16);
+        let public_fee = public_values[53].into() + public_values[54].into() * AB::Expr::from_u32(1 << 16);
 
         // 4. Dummy slot value checks: Dummy slots MUST have 0 value
         builder.when(in_is_dummy).assert_eq(in_val, AB::Expr::ZERO);
