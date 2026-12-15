@@ -19,6 +19,7 @@ use onuros_protocol::{IncrementalMerkleTree, Note, WormholeTransaction};
 use onuros_storage::{decode_block, encode_block, WormholeStore};
 
 #[test]
+#[ignore = "block production, aggregate STARK verification, and raw storage commits are intentionally disabled"]
 fn bench_two_node_5s_block_capacity_and_tps() {
     let mut rng = rand::rng();
 
