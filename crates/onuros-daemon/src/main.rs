@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::broadcast;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use onuros_daemon::{create_router, AppState, BlockAssemblerService, BlockResponse, StratumServer, WsNotification};
 use onuros_node::{
     spawn_outbound_peer_worker, start_p2p_listener, Mempool, NetworkService,
@@ -179,7 +179,7 @@ async fn main() {
     let on_block_received = Arc::new(move |_block_bytes: Vec<u8>| -> bool {
         warn!("Rejecting inbound P2P block: canonical consensus validation is unavailable");
         false
-    });;
+    });
 
     // Get blocks callback (for syncing connecting peers)
     let store_for_get = store.clone();
@@ -196,8 +196,10 @@ async fn main() {
     });
 
     // Tx received callback
+    // Fail closed until transaction validation and mempool admission exist.
     let on_tx_received = Arc::new(move |_tx_bytes: Vec<u8>| -> bool {
-        true
+        warn!("Rejecting inbound P2P transaction: validation is unavailable");
+        false
     });
 
     // Start P2P TCP Listener
@@ -294,7 +296,7 @@ async fn main() {
                             if let Some(solved_block) = template.mine_solution(0, 50_000_000) {
                                 let current_tip = store_for_mine.get_chain_tip().ok().flatten().map(|(h, _)| h).unwrap_or(0);
                                 if solved_block.header.height > current_tip {
-                                    if false && store_for_mine.commit_block(&solved_block).is_ok() {
+                                    if store_for_mine.commit_block(&solved_block).is_ok() {
                                         info!(
                                             "Consensus block #{} mined ({} txs, PoW nonce: {}, pool distributions: {})",
                                             solved_block.header.height,
