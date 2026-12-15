@@ -1,7 +1,7 @@
 //! Experimental Plonky3 subcircuit runner over KoalaBear.
 //!
 //! The included AIRs are not a complete transaction-validity proof. The experimental
-//! multi-slot AIR binds all 61 canonical public-statement limbs, but does not yet
+//! multi-slot AIR binds all 222 canonical tiered public-statement limbs, but does not yet
 //! prove note membership, ownership authorization, nullifier derivation, or state updates.
 
 pub use crate::mayo_air::{MayoEvaluationAir, MAYO_AIR_WIDTH};
