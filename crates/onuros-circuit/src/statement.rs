@@ -51,27 +51,25 @@ pub fn encode_tiered_public_statement(
             out.push(KoalaBear::new(u16::from_le_bytes([chunk[0], chunk[1]]) as u32));
         }
     };
+    let zero_hash = [0u8; 32];
     append_hash(&mut out, &inputs.anchor);
     for nullifier in &inputs.nullifiers {
         append_hash(&mut out, nullifier);
     }
+    for _ in expected_inputs..TIERED_MAX_INPUTS {
+        append_hash(&mut out, &zero_hash);
+    }
     for commitment in &inputs.output_commitments {
         append_hash(&mut out, commitment);
+    }
+    for _ in expected_outputs..TIERED_MAX_OUTPUTS {
+        append_hash(&mut out, &zero_hash);
     }
     for word in inputs.fee.to_le_bytes().chunks_exact(2) {
         out.push(KoalaBear::new(u16::from_le_bytes([word[0], word[1]]) as u32));
     }
     for word in inputs.flags.to_le_bytes().chunks_exact(2) {
         out.push(KoalaBear::new(u16::from_le_bytes([word[0], word[1]]) as u32));
-    }
-
-    // Fixed-capacity ABI uses zero-filled slots for the smaller 2x2 tier.
-    if inputs.tier == onuros_protocol::TransactionTier::Standard2x2 {
-        let real_hash_limbs = HASH_LIMBS * (1 + expected_inputs + expected_outputs);
-        let hash_region_start = 1 + STATEMENT_DOMAIN_WORDS.len() + 1;
-        let hash_region_end = hash_region_start + HASH_LIMBS * (1 + TIERED_MAX_INPUTS + TIERED_MAX_OUTPUTS);
-        let actual_hash_end = hash_region_start + real_hash_limbs;
-        out.splice(actual_hash_end..actual_hash_end, core::iter::repeat(KoalaBear::new(0)).take(hash_region_end - actual_hash_end));
     }
     debug_assert_eq!(out.len(), TIERED_PUBLIC_STATEMENT_LIMBS);
     Ok(out)
