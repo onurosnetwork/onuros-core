@@ -54,7 +54,6 @@ impl CircuitProver {
         Ok(())
     }
 
-    /// Assembles the Plonky3 KoalaBear aggregate STARK proof for a canonical block.
     /// Aggregate STARK generation is deliberately disabled: the previous implementation
     /// emitted a fixed 0xAB buffer, not a proof.
     pub fn assemble_aggregate_stark_proof(
@@ -79,5 +78,6 @@ mod tests {
     fn aggregate_proof_generation_fails_closed() {
         let result = CircuitProver::assemble_aggregate_stark_proof(1, &[]);
         assert!(result.is_err(), "must not emit placeholder bytes as a STARK proof");
-    }}
+    }
+}
 
