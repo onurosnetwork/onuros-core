@@ -491,6 +491,28 @@ mod tests {
             rejects_invalid_trace(missing_final_marker),
             "a trace without a final-slot marker must be rejected"
         );
+
+        // Each note can be in range while the aggregate total exceeds the
+        // conservative 29-bit accumulator bound. The trace builder must reject it.
+        let mut oversized_aggregate = tx.clone();
+        for slot in &mut oversized_aggregate.input_slots {
+            slot.note.value = 300_000_000;
+            slot.is_dummy = false;
+        }
+        for slot in &mut oversized_aggregate.output_slots {
+            slot.note.value = 300_000_000;
+            slot.is_dummy = false;
+        }
+        oversized_aggregate.public_inputs.fee = 0;
+        assert!(
+            oversized_aggregate.input_slots.iter().all(|s| s.note.value <= MAX_SAFE_NOTE_VALUE)
+                && oversized_aggregate.output_slots.iter().all(|s| s.note.value <= MAX_SAFE_NOTE_VALUE),
+            "regression setup must keep every individual note in range"
+        );
+        assert!(
+            generate_multi_slot_trace(&oversized_aggregate, 8).is_err(),
+            "aggregate totals above the 29-bit bound must be rejected"
+        );
     }
     #[test]
     fn transition_trace_rejects_out_of_range_note_value() {
