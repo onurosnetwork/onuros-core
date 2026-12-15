@@ -77,8 +77,6 @@ pub fn create_router(state: AppState) -> Router {
         .route("/v1/wallet/notes/fuzzy-scan", post(fuzzy_scan_route))
         .route("/v1/compliance/verify", post(verify_compliance_route))
         .route("/v1/mining/work", get(get_mining_work))
-        .route("/v1/mining/submit", post(submit_mining_solution))
-        .route("/v1/mining/share", post(submit_pool_share))
         .route("/v1/mining/pool/stats", get(get_pool_stats_route))
         .route("/v1/network/stats", get(get_network_stats_route))
         .route("/v1/ws", get(websocket_handler))
