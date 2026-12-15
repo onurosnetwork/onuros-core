@@ -481,6 +481,7 @@ mod tests {
 
         tx.public_inputs.nullifiers.pop();
         assert_eq!(tx.verify_integrity(), Err("Public nullifier count mismatch"));
+        tx.public_inputs.nullifiers.push([0; 32]);
 
         let mut bad_outputs = tx.clone();
         bad_outputs.public_inputs.output_commitments.pop();
