@@ -1,8 +1,7 @@
-//! Plonky3 AIR Circuit for Zero-Knowledge Proof of Innocence
+//! Disabled placeholder for a future proof-of-innocence circuit.
 //!
-//! This module defines the Arithmetic Intermediate Representation (AIR) constraints
-//! that mathematically prove a shielded note's funding lineage originates from
-//! an approved Association Set, without leaking the actual transaction metadata.
+//! No association-set membership, note lineage, or nullifier constraints are
+//! implemented in this module.
 
 use p3_air::{Air, AirBuilder, BaseAir, WindowAccess};
 use p3_field::{Field, PrimeCharacteristicRing};
