@@ -39,6 +39,31 @@ pub fn encode_public_statement(inputs: &WormholePublicInputs) -> Vec<KoalaBear> 
 }
 
 
+fn read_u16_limb(values: &[KoalaBear], cursor: &mut usize) -> Result<u16, &'static str> {
+    let value = values[*cursor].as_canonical_u32();
+    *cursor += 1;
+    u16::try_from(value).map_err(|_| "public statement limb exceeds u16")
+}
+
+fn read_hash_limbs(
+    values: &[KoalaBear],
+    cursor: &mut usize,
+) -> Result<[u8; 32], &'static str> {
+    let mut bytes = [0u8; 32];
+    for pair in bytes.chunks_exact_mut(2) {
+        pair.copy_from_slice(&read_u16_limb(values, cursor)?.to_le_bytes());
+    }
+    Ok(bytes)
+}
+
+fn read_u64_limbs(values: &[KoalaBear], cursor: &mut usize) -> Result<u64, &'static str> {
+    let mut bytes = [0u8; 8];
+    for pair in bytes.chunks_exact_mut(2) {
+        pair.copy_from_slice(&read_u16_limb(values, cursor)?.to_le_bytes());
+    }
+    Ok(u64::from_le_bytes(bytes))
+}
+
 /// Decodes the canonical public-statement ABI and rejects non-canonical limbs,
 /// unknown versions, wrong domains, and incorrect widths.
 pub fn decode_public_statement(
@@ -57,38 +82,12 @@ pub fn decode_public_statement(
     }
 
     let mut cursor = 1 + STATEMENT_DOMAIN_WORDS.len();
-    let mut read_hash = || -> Result<[u8; 32], &'static str> {
-        let mut bytes = [0u8; 32];
-        for pair in bytes.chunks_exact_mut(2) {
-            let limb = values[cursor].as_canonical_u32();
-            cursor += 1;
-            if limb > u16::MAX as u32 {
-                return Err("public statement limb exceeds u16");
-            }
-            pair.copy_from_slice(&(limb as u16).to_le_bytes());
-        }
-        Ok(bytes)
-    };
+    let anchor = read_hash_limbs(values, &mut cursor)?;
+    let nullifier = read_hash_limbs(values, &mut cursor)?;
+    let output_commitment = read_hash_limbs(values, &mut cursor)?;
+    let fee = read_u64_limbs(values, &mut cursor)?;
+    let flags = read_u64_limbs(values, &mut cursor)?;
 
-    let anchor = read_hash()?;
-    let nullifier = read_hash()?;
-    let output_commitment = read_hash()?;
-
-    let mut read_u64 = || -> Result<u64, &'static str> {
-        let mut bytes = [0u8; 8];
-        for pair in bytes.chunks_exact_mut(2) {
-            let limb = values[cursor].as_canonical_u32();
-            cursor += 1;
-            if limb > u16::MAX as u32 {
-                return Err("public statement limb exceeds u16");
-            }
-            pair.copy_from_slice(&(limb as u16).to_le_bytes());
-        }
-        Ok(u64::from_le_bytes(bytes))
-    };
-
-    let fee = read_u64()?;
-    let flags = read_u64()?;
     if cursor != values.len() {
         return Err("public statement decoder did not consume all limbs");
     }
