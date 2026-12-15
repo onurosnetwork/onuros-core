@@ -1,6 +1,6 @@
 //! Wormhole Block Aggregation & State Transition Engine
 
-use crate::block::{Block, BlockHeader};
+use crate::block::Block;
 use crate::mempool::Mempool;
 use std::collections::HashSet;
 use onuros_protocol::{IncrementalMerkleTree, WormholeTransaction};
