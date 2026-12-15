@@ -10,7 +10,7 @@ use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_koala_bear::KoalaBear;
 
 pub const STATEMENT_VERSION: u32 = 1;
-pub const STATEMENT_DOMAIN_WORDS: [u16; 4] = [0x4F4E, 0x5253, 0x5052, 0x4F46]; // "ONRS-PROF"
+pub const STATEMENT_DOMAIN_WORDS: [u16; 4] = [0x4E4F, 0x5352, 0x5250, 0x464F]; // little-endian bytes: "ONRSPROF"
 pub const HASH_LIMBS: usize = 16;
 pub const U64_LIMBS: usize = 4;
 pub const PUBLIC_STATEMENT_LIMBS: usize = 1 + STATEMENT_DOMAIN_WORDS.len()
