@@ -89,39 +89,9 @@ mod tests {
     use onuros_protocol::{IncrementalMerkleTree, Note};
 
     #[test]
-    fn test_air_circuit_prover_validation() {
-        let mut rng = rand::rng();
-        let mut tree = IncrementalMerkleTree::new();
-
-        let sender = MayoKeyPair::generate(&mut rng).expect("sender");
-        let recip = MayoKeyPair::generate(&mut rng).expect("recip");
-
-        let input_note = Note::new(sender.public_key.address(), 1_000_000, [0x11; 32]);
-        let leaf = tree.append(input_note.commitment());
-        let root = tree.root();
-        let proof = tree.prove(leaf).expect("proof");
-
-        let out_note = Note::new(recip.public_key.address(), 900_000, [0x22; 32]);
-        let tx = WormholeTransaction::create(
-            &sender,
-            [0x33; 32],
-            input_note,
-            proof,
-            root,
-            out_note,
-            onuros_protocol::MINIMUM_TX_FEE,
-            &mut rng,
-        )
-        .expect("tx");
-
-        // Validate batch constraints
-        assert!(CircuitProver::validate_batch_air_constraints(&[tx.clone()]).is_ok());
-
-        // Assemble proof
-        let proof_bytes = CircuitProver::assemble_aggregate_stark_proof(1, &[tx.clone()]).expect("proof");
-        assert_eq!(proof_bytes.len(), 150_000);
-        let magic_len = AGGREGATE_PROOF_MAGIC.len();
-        assert_eq!(&proof_bytes[0..magic_len], AGGREGATE_PROOF_MAGIC);
-    }
-}
+    fn aggregate_proof_generation_fails_closed() {
+        let result = CircuitProver::assemble_aggregate_stark_proof(1, &[]);
+        assert!(result.is_err(), "must not emit placeholder bytes as a STARK proof");
+        assert!(CircuitProver::verify_block_stark_proof(&dummy_block()).is_err());
+    }}
 
