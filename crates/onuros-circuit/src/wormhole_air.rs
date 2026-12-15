@@ -15,7 +15,13 @@ pub const WORMHOLE_AIR_WIDTH: usize = WORMHOLE_AIR_BASE_COLS + TOTAL_RANGE_BITS;
 
 pub const MULTI_SLOT_BASE_COLS: usize = 9;
 pub const MULTI_SLOT_RANGE_BITS: usize = BITS_PER_VAL * 5; // input, output, fee, cumulative input, cumulative output
-pub const MULTI_SLOT_AIR_WIDTH: usize = MULTI_SLOT_BASE_COLS + MULTI_SLOT_RANGE_BITS; // 9 + 145 = 154 columns
+pub const MULTI_SLOT_STATEMENT_LIMBS: usize = 61;
+pub const MULTI_SLOT_STATEMENT_BITS: usize = MULTI_SLOT_STATEMENT_LIMBS * 16;
+pub const MULTI_SLOT_STATEMENT_START: usize = MULTI_SLOT_BASE_COLS + MULTI_SLOT_RANGE_BITS;
+pub const MULTI_SLOT_STATEMENT_BITS_START: usize =
+    MULTI_SLOT_STATEMENT_START + MULTI_SLOT_STATEMENT_LIMBS;
+pub const MULTI_SLOT_AIR_WIDTH: usize =
+    MULTI_SLOT_STATEMENT_BITS_START + MULTI_SLOT_STATEMENT_BITS; // 1191 columns
 
 /// Reconstructs a field expression from an array of boolean bit variables.
 pub fn reconstruct_bits<AB: AirBuilder>(bits: &[AB::Var]) -> AB::Expr {
@@ -103,9 +109,9 @@ impl<F> BaseAir<F> for MultiSlotTransitionAir {
         MULTI_SLOT_AIR_WIDTH
     }
 
-    /// The fee is a public statement value, not a prover-selected witness value.
+    /// Canonical 61-limb Wormhole public statement (version, domain, hashes, fee, flags).
     fn num_public_values(&self) -> usize {
-        1
+        MULTI_SLOT_STATEMENT_LIMBS
     }
 }
 
@@ -124,7 +130,7 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         let is_final = local[6];
         let in_is_dummy = local[7];
         let out_is_dummy = local[8];
-        let public_fee = builder.public_values()[0];
+        let public_values = builder.public_values();
 
         // 1. Boolean flags and canonical inactive rows.
         builder.assert_bool(is_active);
@@ -179,7 +185,29 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         let recon_output_total = recon_output_total_lo + recon_output_total_hi * AB::Expr::from_u32(1 << 15);
         builder.assert_eq(output_total, recon_output_total);
 
-        // 3. Dummy slot value checks: Dummy slots MUST have 0 value
+        // 3. Bind every canonical public-statement limb to the verifier's
+        // public values and prove each limb is a canonical u16 (16 boolean bits).
+        let statement = &local[MULTI_SLOT_STATEMENT_START..MULTI_SLOT_STATEMENT_BITS_START];
+        let statement_bits = &local[MULTI_SLOT_STATEMENT_BITS_START..MULTI_SLOT_AIR_WIDTH];
+        for (i, (&limb, &public_value)) in statement.iter().zip(public_values.iter()).enumerate() {
+            let limb_bits = &statement_bits[i * 16..(i + 1) * 16];
+            for &bit in limb_bits {
+                builder.assert_bool(bit);
+            }
+            builder.assert_eq(limb, reconstruct_bits::<AB>(limb_bits));
+            builder.when(is_active).assert_eq(limb, public_value);
+        }
+
+        // ABI layout: version [0], domain [1..5], anchor [5..21],
+        // nullifier [21..37], output commitment [37..53], fee [53..57],
+        // flags [57..61]. The circuit's supported fee is 29-bit.
+        builder.when(is_active).assert_eq(public_values[0], AB::Expr::ONE);
+        builder.when(is_active).assert_eq(public_values[53], public_values[53]);
+        builder.when(is_active).assert_eq(public_values[55], AB::Expr::ZERO);
+        builder.when(is_active).assert_eq(public_values[56], AB::Expr::ZERO);
+        let public_fee = public_values[53] + public_values[54] * AB::Expr::from_u32(1 << 16);
+
+        // 4. Dummy slot value checks: Dummy slots MUST have 0 value
         builder.when(in_is_dummy).assert_eq(in_val, AB::Expr::ZERO);
         builder.when(out_is_dummy).assert_eq(out_val, AB::Expr::ZERO);
 
@@ -205,8 +233,7 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         // The final active row must be the last row of the trace.
         builder.when_last_row().when(is_active).assert_eq(is_final, AB::Expr::ONE);
 
-        // Fee is bound to the verifier-supplied public value, and remains
-        // identical across every active row.
+        // Fee is bound to the 29-bit fee reconstructed from public ABI limbs.
         builder.when(is_active).assert_eq(fee, public_fee);
         builder
             .when_transition()
