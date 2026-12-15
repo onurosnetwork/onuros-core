@@ -2,13 +2,13 @@
 
 **Status:** design baseline; not a production proof specification or security approval.  
 **Applies to:** `onuros-protocol::WormholePublicInputs` (current 112-byte V1 wire statement).  
-**Implementation status:** canonical field-limb encoding and experimental multi-slot AIR binding of all 61 public limbs are implemented. This is still not a complete transaction AIR or production verifier.
+**Implementation status:** canonical field-limb encoding and experimental multi-slot AIR binding of all 222 public limbs are implemented. This is still not a complete transaction AIR or production verifier.
 
 ## 1. Security boundary
 
 A valid transaction proof must establish that one state transition is valid without revealing the note owner, note value, spending secret, note blinding, or Merkle path. The verifier receives only the public statement and a proof. The verifier must not trust values supplied by the prover outside the proof statement.
 
-The current `WormholeTransitionAir` proves only a 29-bit range decomposition and a single-input balance equation. The experimental `MultiSlotTransitionAir` additionally range-checks each slot, fee, and cumulative input/output totals; enforces dummy-slot zero values and slot sequencing; checks aggregate conservation; and binds every limb of the canonical 61-element public statement to verifier-supplied public values. Every public limb is range-checked as a u16, and version/domain and the 29-bit fee policy are constrained. To avoid field wraparound, the current implementation conservatively caps each transaction's cumulative input and output totals at `2^29 - 1`. This is not yet the wider integer/carry design required for full protocol value limits. Neither AIR proves Merkle membership, ownership, nullifier derivation, output commitment opening, MAYO authorization, or the state-tree update. Neither may be used as a transaction-validity verifier.
+The current `WormholeTransitionAir` proves only a 29-bit range decomposition and a single-input balance equation. The experimental `MultiSlotTransitionAir` additionally range-checks each slot, fee, and cumulative input/output totals; enforces dummy-slot zero values and slot sequencing; checks aggregate conservation; and binds every limb of the canonical 222-element tiered public statement to verifier-supplied public values. Every public limb is range-checked as a u16, and version/domain and the 29-bit fee policy are constrained. To avoid field wraparound, the current implementation conservatively caps each transaction's cumulative input and output totals at `2^29 - 1`. This is not yet the wider integer/carry design required for full protocol value limits. Neither AIR proves Merkle membership, ownership, nullifier derivation, output commitment opening, MAYO authorization, or the state-tree update. Neither may be used as a transaction-validity verifier.
 
 ## 2. Current public statement encoding
 
@@ -32,6 +32,21 @@ The circuit ABI encodes these bytes into KoalaBear public values without modular
 Total: 61 field elements. Every encoded limb is at most 65,535, below the KoalaBear modulus. This is an injective byte-to-limb encoding. The implementation lives in `crates/onuros-circuit/src/statement.rs`. A strict decoder now checks the exact 61-element width, version, domain words, and that every data limb fits in `u16`, then reconstructs the exact 112-byte protocol fields. Round-trip tests include full-width `u64` values; negative tests cover wrong width, version, domain, and oversized limbs.
 
 This ABI alone is not sufficient: the experimental multi-slot AIR now places all 61 limbs in each active trace row, decomposes each limb into 16 boolean bits, and constrains each limb to the corresponding verifier-supplied public value. The verifier must pass the exact same public-value vector to Plonky3 verification.
+
+## 2A. Fixed-shape tiered transaction ABI
+
+The multi-input/multi-output circuit does not use the legacy 61-element single-nullifier/single-output ABI above. It uses a separate fixed-shape tiered ABI with 222 KoalaBear public values:
+
+1. version (1 limb);
+2. four fixed domain words;
+3. tier identifier (1 limb);
+4. anchor (16 u16 limbs);
+5. four nullifier slots (64 u16 limbs);
+6. eight output-commitment slots (128 u16 limbs);
+7. fee (4 u16 limbs);
+8. flags (4 u16 limbs).
+
+For the Standard2x2 tier, the unused two nullifier slots and six output slots are canonically zero-filled. For Batch4x8, all slots are populated. The encoder rejects slot counts that do not match the selected tier. The AIR range-checks every limb to u16, binds all 222 limbs to verifier-supplied public values, constrains the version/domain, accepts only the two defined tier identifiers, enforces zero padding for Standard2x2, and restricts the fee to the experimental 29-bit range. This ABI binds the public data only; it does not yet bind each private note witness to its corresponding public nullifier or commitment.
 
 ## 3. Required private witness
 
@@ -98,12 +113,12 @@ The consensus `BlockProofVerifier` must only be implemented after this verifier 
 
 ### Current partial multi-slot AIR status
 
-The experimental multi-slot trace now carries five independently range-checked 29-bit values per row: input value, output value, fee, cumulative input total, and cumulative output total. The AIR enforces cumulative-total transitions and final conservation with both sides below `2^30`, which is below the KoalaBear modulus. The trace builder rejects aggregate input or output totals above `2^29 - 1`. The AIR declares all 61 public values, binds every active-row statement limb to its verifier-supplied value, range-checks every limb as u16, fixes the version/domain, and constrains the fee ABI to the supported 29-bit range. Adversarial tests cover fee-bit tampering, substitution of version/domain/anchor/nullifier/output commitment/fee/flags, active rows after padding, missing final-slot markers, and individually in-range notes whose aggregate exceeds the cap. This remains a balance/range subcircuit only: it does not yet prove the complete note/authorization relation.
+The experimental multi-slot trace now carries five independently range-checked 29-bit values per row: input value, output value, fee, cumulative input total, and cumulative output total. The AIR enforces cumulative-total transitions and final conservation with both sides below `2^30`, which is below the KoalaBear modulus. The trace builder rejects aggregate input or output totals above `2^29 - 1`. The AIR declares all 222 public values, binds every active-row statement limb to its verifier-supplied value, range-checks every limb as u16, fixes the version/domain, and constrains the fee ABI to the supported 29-bit range. Adversarial tests cover fee-bit tampering, substitution of version/domain/anchor/nullifier/output commitment/fee/flags, active rows after padding, missing final-slot markers, and individually in-range notes whose aggregate exceeds the cap. This remains a balance/range subcircuit only: it does not yet prove the complete note/authorization relation.
 
 ## 7. Implementation sequence
 
-1. **Public statement ABI** — implemented: fixed-width u16 limb encoding, strict canonical decoding, round-trip tests, and malformed-input regression tests.
-2. **Public-value binding AIR** — experimental implementation complete: all 61 public limbs are exposed to the AIR, range-checked, and bound to trace columns; adversarial substitution tests are added. Independent review and integration into a complete transaction relation remain required.
+1. **Public statement ABI** — implemented for the legacy 112-byte statement (61 limbs) and the fixed-shape tiered statement (222 limbs), with canonical u16 encoding and tier slot-count/padding tests.
+2. **Public-value binding AIR** — experimental implementation complete: all 222 tiered public limbs are exposed to the AIR, range-checked, and bound to trace columns; adversarial substitution tests are added. Independent review and integration into a complete transaction relation remain required.
 3. **Single-note relation** — implement and test note commitment, Merkle path, ownership authorization, nullifier, output commitment, and timelock.
 4. **Integer-safe balance relation** — explicit carries and aggregate bounds; no field wraparound.
 5. **Independent verifier API** — parse and verify proof bytes against the exact public statement.
