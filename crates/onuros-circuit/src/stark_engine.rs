@@ -1,4 +1,7 @@
-//! Real Plonky3 STARK Engine over KoalaBear for Wormhole Circuit
+//! Experimental Plonky3 subcircuit runner over KoalaBear.
+//!
+//! The included AIRs are not a complete transaction-validity proof. In particular,
+//! the current proving helper does not bind the witness trace to Wormhole public inputs.
 
 pub use crate::mayo_air::{MayoEvaluationAir, MAYO_AIR_WIDTH};
 pub use crate::recursive_air::{RecursiveAggregationAir, RECURSIVE_AIR_WIDTH, ROOTS_LIMBS};
@@ -80,7 +83,7 @@ fn decompose_29bit(val: u64) -> (u32, u32, [Val; 29]) {
     (lo, hi, bits)
 }
 
-/// Generates a genuine Plonky3 STARK execution trace for Wormhole State Transitions with 29-bit range checks.
+/// Generates a balance/range subcircuit trace. It does not bind transaction public inputs or prove note membership/ownership/nullifiers.
 pub fn generate_transition_trace(transactions: &[WormholeTransaction], min_rows: usize) -> Result<RowMajorMatrix<Val>, String> {
     for (index, tx) in transactions.iter().enumerate() {
         for (label, value) in [("input", tx.input_note.value), ("output", tx.output_note.value), ("fee", tx.public_inputs.fee)] {
@@ -130,7 +133,7 @@ pub fn generate_transition_trace(transactions: &[WormholeTransaction], min_rows:
     Ok(RowMajorMatrix::new(values, WORMHOLE_AIR_WIDTH))
 }
 
-/// Generates an execution trace for Multi-Slot (M-in / N-out) Tiered Transactions.
+/// Generates an experimental multi-slot balance trace. Not enabled for consensus.
 pub fn generate_multi_slot_trace(
     tx: &onuros_protocol::TieredTransaction,
     min_rows: usize,
@@ -195,7 +198,7 @@ pub fn generate_multi_slot_trace(
     Ok(RowMajorMatrix::new(values, MULTI_SLOT_AIR_WIDTH))
 }
 
-/// Generates a genuine Plonky3 STARK execution trace for MAYO-3 Quadratic Form Evaluations with 4-bit nibble proofs.
+/// Generates a partial MAYO arithmetic trace; it does not verify a MAYO signature.
 pub fn generate_mayo_air_trace(terms: &[(Val, Val, Val, Val)], min_rows: usize) -> Result<RowMajorMatrix<Val>, String> {
     for (i, (s_i, s_j, _, _)) in terms.iter().enumerate() { if s_i.as_canonical_u32() > 15 || s_j.as_canonical_u32() > 15 { return Err(format!("MAYO signature limb at term {i} is outside GF(16)")); } }
     let rows = min_rows.max(terms.len().next_power_of_two().max(8));
@@ -313,6 +316,9 @@ pub fn verify_checkpoint_recursive(
     Err("checkpoint verification is disabled: embedded proof bytes are not a verified recursive STARK proof".to_string())
 }
 
+/// Proves and verifies only the current balance/range AIR witness. The proof is not
+/// bound to `WormholePublicInputs` and is NOT a transaction-validity proof.
+#[deprecated(note = "partial balance AIR only; not bound to transaction public inputs and not safe for consensus")]
 pub fn prove_and_verify_batch(
     transactions: &[WormholeTransaction],
     log_blowup: usize,
@@ -344,7 +350,7 @@ mod tests {
     use onuros_protocol::{IncrementalMerkleTree, Note};
 
     #[test]
-    fn test_genuine_stark_prove_and_verify() {
+    fn test_partial_balance_air_stark_prove_and_verify() {
         let mut rng = rand::rng();
         let mut tree = IncrementalMerkleTree::new();
 
@@ -373,9 +379,9 @@ mod tests {
         assert!(res.is_ok(), "STARK prove and verify must succeed: {:?}", res.err());
 
         let (_, size, prove_time, verify_time) = res.unwrap();
-        println!("Real KoalaBear STARK Proving Time:  {:.2?}", prove_time);
-        println!("Real KoalaBear STARK Verify Time:   {:.2?}", verify_time);
-        println!("Real KoalaBear STARK Proof Size:    ~{} bytes", size);
+        println!("Partial balance AIR proving time:  {:.2?}", prove_time);
+        println!("Partial balance AIR verification time: {:.2?}", verify_time);
+        println!("Partial balance AIR proof size estimate: ~{} bytes", size);
     }
 
     #[test]
