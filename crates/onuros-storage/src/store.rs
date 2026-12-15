@@ -99,6 +99,13 @@ impl WormholeStore {
 
     /// Atomically commits a new canonical block and updates all state indices in a single ACID transaction.
     pub fn commit_block(&self, block: &Block) -> Result<(), StorageError> {
+        // SECURITY: consensus validation is not yet implemented end-to-end.
+        // Do not persist any block until a canonical validated-block API exists.
+        let _ = block;
+        return Err(StorageError::InconsistentState(
+            "block commits are disabled until canonical consensus validation is implemented",
+        ));
+
         let write_tx = self.db.begin_write()?;
         {
             let mut blocks_tab = write_tx.open_table(BLOCKS_TABLE)?;
