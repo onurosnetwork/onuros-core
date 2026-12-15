@@ -46,7 +46,7 @@ The multi-input/multi-output circuit does not use the legacy 61-element single-n
 7. fee (4 u16 limbs);
 8. flags (4 u16 limbs).
 
-For the Standard2x2 tier, the unused two nullifier slots and six output slots are canonically zero-filled. For Batch4x8, all slots are populated. The encoder rejects slot counts that do not match the selected tier. The AIR range-checks every limb to u16, binds all 222 limbs to verifier-supplied public values, constrains the version/domain, accepts only the two defined tier identifiers, enforces zero padding for Standard2x2, and restricts the fee to the experimental 29-bit range. This ABI binds the public data only; it does not yet bind each private note witness to its corresponding public nullifier or commitment.
+For the Standard2x2 tier, the unused two nullifier slots and six output slots are canonically zero-filled. For Batch4x8, all slots are populated. The encoder and strict decoder reject slot counts that do not match the selected tier, malformed widths, invalid version/domain/tier values, non-u16 limbs, and non-zero unused slots. The AIR range-checks every limb to u16, binds all 222 limbs to verifier-supplied public values, constrains the version/domain, accepts only the two defined tier identifiers, enforces zero padding for Standard2x2, and restricts the fee to the experimental 29-bit range. This ABI binds the public data only; it does not yet bind each private note witness to its corresponding public nullifier or commitment.
 
 ## 3. Required private witness
 
