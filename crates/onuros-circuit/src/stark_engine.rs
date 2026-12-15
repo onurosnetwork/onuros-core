@@ -287,6 +287,8 @@ pub fn prove_recursive_aggregation(
     log_blowup: usize,
     num_queries: usize,
 ) -> Result<(Proof<WormholeStarkConfig>, usize, std::time::Duration, std::time::Duration), String> {
+    return Err("recursive proof aggregation is disabled: this AIR does not verify child STARK proofs".to_string());
+    #[allow(unreachable_code)]
     if child1_out != child2_in {
         return Err("State continuity error: child1_out must equal child2_in".to_string());
     }
@@ -319,6 +321,9 @@ pub fn prove_checkpoint_recursive(
     nullifier_accumulator: [u8; 32],
     total_transactions: u64,
 ) -> Result<onuros_protocol::CheckpointProof, String> {
+    let _ = (start_height, end_height, initial_root, intermediate_roots, final_root, nullifier_accumulator, total_transactions);
+    return Err("checkpoint proving is disabled until child proofs are cryptographically verified and folded".to_string());
+    #[allow(unreachable_code)]
     if start_height >= end_height {
         return Err("start_height must be less than end_height".to_string());
     }
@@ -363,6 +368,9 @@ pub fn prove_checkpoint_recursive(
 pub fn verify_checkpoint_recursive(
     checkpoint: &onuros_protocol::CheckpointProof,
 ) -> Result<(), String> {
+    let _ = checkpoint;
+    return Err("checkpoint verification is disabled: embedded proof bytes are not a verified recursive STARK proof".to_string());
+    #[allow(unreachable_code)]
     checkpoint
         .verify_checkpoint()
         .map_err(|e| format!("Checkpoint verification failed: {e}"))
@@ -456,12 +464,7 @@ mod tests {
         let root2 = [0x99; 32];
 
         let res = prove_recursive_aggregation(&root0, &root1, &root1, &root2, 2, 16);
-        assert!(res.is_ok(), "Recursive STARK proof must succeed");
-
-        let (_, size, prove_time, verify_time) = res.unwrap();
-        println!("In-Circuit Recursive STARK Proving Time:  {:.2?}", prove_time);
-        println!("In-Circuit Recursive STARK Verify Time:   {:.2?}", verify_time);
-        println!("In-Circuit Recursive STARK Proof Size:    ~{} bytes", size);
+        assert!(res.is_err(), "Recursive aggregation must fail closed until child proofs are verified");
 
         // Tamper with continuity: child1_out != child2_in
         let bad_root1 = [0x56; 32];
