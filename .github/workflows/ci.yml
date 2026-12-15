@@ -10,16 +10,38 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  format:
+    name: Formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
   test:
-    name: Test Suite
+    name: Workspace Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+      - name: Run all workspace tests
+        run: cargo test --workspace --no-fail-fast
+
+  clippy:
+    name: Clippy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: stable
+          components: clippy
       - name: Cache dependencies
         uses: Swatinem/rust-cache@v2
-      - name: Run Tests
-        run: cargo test --lib --workspace
+      - name: Lint all targets
+        run: cargo clippy --workspace --all-targets -- -D warnings
