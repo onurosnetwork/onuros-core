@@ -81,7 +81,12 @@ fn decompose_29bit(val: u64) -> (u32, u32, [Val; 29]) {
 }
 
 /// Generates a genuine Plonky3 STARK execution trace for Wormhole State Transitions with 29-bit range checks.
-pub fn generate_transition_trace(transactions: &[WormholeTransaction], min_rows: usize) -> RowMajorMatrix<Val> {
+pub fn generate_transition_trace(transactions: &[WormholeTransaction], min_rows: usize) -> Result<RowMajorMatrix<Val>, String> {
+    for (index, tx) in transactions.iter().enumerate() {
+        for (label, value) in [("input", tx.input_note.value), ("output", tx.output_note.value), ("fee", tx.public_inputs.fee)] {
+            if value > MAX_SAFE_NOTE_VALUE { return Err(format!("transaction {index} {label} value {value} exceeds the 29-bit circuit limit")); }
+        }
+    }
     let rows = min_rows.max(transactions.len().next_power_of_two().max(8));
     let mut values = Vec::with_capacity(rows * WORMHOLE_AIR_WIDTH);
 
@@ -90,9 +95,9 @@ pub fn generate_transition_trace(transactions: &[WormholeTransaction], min_rows:
         let (out_lo, out_hi, out_bits) = decompose_29bit(tx.output_note.value);
         let (fee_lo, fee_hi, fee_bits) = decompose_29bit(tx.public_inputs.fee);
 
-        let in_val = Val::new((tx.input_note.value & MAX_SAFE_NOTE_VALUE) as u32);
-        let out_val = Val::new((tx.output_note.value & MAX_SAFE_NOTE_VALUE) as u32);
-        let fee = Val::new((tx.public_inputs.fee & MAX_SAFE_NOTE_VALUE) as u32);
+        let in_val = Val::new(tx.input_note.value as u32);
+        let out_val = Val::new(tx.output_note.value as u32);
+        let fee = Val::new(tx.public_inputs.fee as u32);
         let balance_check = in_val - (out_val + fee);
         let is_active = Val::new(1);
 
@@ -122,14 +127,18 @@ pub fn generate_transition_trace(transactions: &[WormholeTransaction], min_rows:
         values.extend_from_slice(&[Val::new(0); WORMHOLE_AIR_WIDTH]);
     }
 
-    RowMajorMatrix::new(values, WORMHOLE_AIR_WIDTH)
+    Ok(RowMajorMatrix::new(values, WORMHOLE_AIR_WIDTH))
 }
 
 /// Generates an execution trace for Multi-Slot (M-in / N-out) Tiered Transactions.
 pub fn generate_multi_slot_trace(
     tx: &onuros_protocol::TieredTransaction,
     min_rows: usize,
-) -> RowMajorMatrix<Val> {
+) -> Result<RowMajorMatrix<Val>, String> {
+    if tx.input_slots.is_empty() || tx.output_slots.is_empty() { return Err("multi-slot circuit requires input and output slots".to_string()); }
+    if tx.public_inputs.fee > MAX_SAFE_NOTE_VALUE { return Err("multi-slot fee exceeds the 29-bit circuit limit".to_string()); }
+    for (i, slot) in tx.input_slots.iter().enumerate() { if slot.note.value > MAX_SAFE_NOTE_VALUE { return Err(format!("input slot {i} exceeds the 29-bit circuit limit")); } }
+    for (i, slot) in tx.output_slots.iter().enumerate() { if slot.note.value > MAX_SAFE_NOTE_VALUE { return Err(format!("output slot {i} exceeds the 29-bit circuit limit")); } }
     let slots_count = tx.input_slots.len().max(tx.output_slots.len());
     let rows = min_rows.max(slots_count.next_power_of_two().max(8));
     let mut values = Vec::with_capacity(rows * MULTI_SLOT_AIR_WIDTH);
@@ -152,8 +161,8 @@ pub fn generate_multi_slot_trace(
         let (_in_lo, _in_hi, in_bits) = decompose_29bit(in_val_raw);
         let (_out_lo, _out_hi, out_bits) = decompose_29bit(out_val_raw);
 
-        let in_val = Val::new((in_val_raw & MAX_SAFE_NOTE_VALUE) as u32);
-        let out_val = Val::new((out_val_raw & MAX_SAFE_NOTE_VALUE) as u32);
+        let in_val = Val::new(in_val_raw as u32);
+        let out_val = Val::new(out_val_raw as u32);
 
         let is_active = Val::new(1);
         let is_final = if k + 1 == slots_count { Val::new(1) } else { Val::new(0) };
@@ -183,11 +192,12 @@ pub fn generate_multi_slot_trace(
         values.extend_from_slice(&[Val::new(0); MULTI_SLOT_AIR_WIDTH]);
     }
 
-    RowMajorMatrix::new(values, MULTI_SLOT_AIR_WIDTH)
+    Ok(RowMajorMatrix::new(values, MULTI_SLOT_AIR_WIDTH))
 }
 
 /// Generates a genuine Plonky3 STARK execution trace for MAYO-3 Quadratic Form Evaluations with 4-bit nibble proofs.
-pub fn generate_mayo_air_trace(terms: &[(Val, Val, Val, Val)], min_rows: usize) -> RowMajorMatrix<Val> {
+pub fn generate_mayo_air_trace(terms: &[(Val, Val, Val, Val)], min_rows: usize) -> Result<RowMajorMatrix<Val>, String> {
+    for (i, (s_i, s_j, _, _)) in terms.iter().enumerate() { if s_i.as_canonical_u32() > 15 || s_j.as_canonical_u32() > 15 { return Err(format!("MAYO signature limb at term {i} is outside GF(16)")); } }
     let rows = min_rows.max(terms.len().next_power_of_two().max(8));
     let mut values = Vec::with_capacity(rows * MAYO_AIR_WIDTH);
     let mut acc = Val::new(0);
@@ -197,8 +207,8 @@ pub fn generate_mayo_air_trace(terms: &[(Val, Val, Val, Val)], min_rows: usize) 
         let is_final = if i + 1 == terms.len() { Val::new(1) } else { Val::new(0) };
 
         // Decompose s_i and s_j into 4 boolean bits
-        let si_u = s_i.as_canonical_u32() & 0x0F;
-        let sj_u = s_j.as_canonical_u32() & 0x0F;
+        let si_u = s_i.as_canonical_u32();
+        let sj_u = s_j.as_canonical_u32();
 
         let mut si_bits = [Val::new(0); 4];
         let mut sj_bits = [Val::new(0); 4];
@@ -220,7 +230,7 @@ pub fn generate_mayo_air_trace(terms: &[(Val, Val, Val, Val)], min_rows: usize) 
         values.extend_from_slice(&[Val::new(0); MAYO_AIR_WIDTH]);
     }
 
-    RowMajorMatrix::new(values, MAYO_AIR_WIDTH)
+    Ok(RowMajorMatrix::new(values, MAYO_AIR_WIDTH))
 }
 
 /// Helper to decompose a 32-byte hash into 8 32-bit field elements (KoalaBear).
