@@ -16,7 +16,7 @@ pub fn reconstruct_bits<AB: AirBuilder>(bits: &[AB::Var]) -> AB::Expr {
         })
 }
 
-/// AIR for evaluating the whipped quadratic forms of MAYO-3 over KoalaBear.
+/// Arithmetic subcircuit for selected MAYO quadratic-form terms only; this is not a complete MAYO signature-verification circuit.
 ///
 /// Trace columns layout:
 /// - col 0: `s_i` (Signature limb i in KoalaBear)
