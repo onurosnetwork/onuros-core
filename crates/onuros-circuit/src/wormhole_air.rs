@@ -156,7 +156,7 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         // 2. Range decomposition: five 29-bit values (inputs, outputs, fee,
         // cumulative inputs, cumulative outputs). The cumulative totals prevent
         // modular wraparound when many individually-valid notes are combined.
-        let bit_cols = &local[MULTI_SLOT_BASE_COLS..MULTI_SLOT_AIR_WIDTH];
+        let bit_cols = &local[MULTI_SLOT_BASE_COLS..MULTI_SLOT_BASE_COLS + MULTI_SLOT_RANGE_BITS];
         for &bit in bit_cols {
             builder.assert_bool(bit);
         }
