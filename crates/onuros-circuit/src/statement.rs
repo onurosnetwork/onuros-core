@@ -167,6 +167,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tiered_statement_has_fixed_shape_and_canonical_padding() {
+        let standard = onuros_protocol::TieredPublicInputs {
+            tier: onuros_protocol::TransactionTier::Standard2x2,
+            anchor: [0x11; 32],
+            nullifiers: vec![[0x22; 32]; 2],
+            output_commitments: vec![[0x33; 32]; 2],
+            fee: 100_000,
+            flags: 0,
+        };
+        let encoded = encode_tiered_public_statement(&standard).expect("standard ABI");
+        assert_eq!(encoded.len(), TIERED_PUBLIC_STATEMENT_LIMBS);
+        assert_eq!(encoded[0], KoalaBear::new(STATEMENT_VERSION));
+        assert_eq!(encoded[5], KoalaBear::new(1));
+        // Standard2x2's two unused nullifier and six unused commitment slots
+        // are explicitly zero-filled, not omitted or left prover-controlled.
+        assert!(encoded[54..86].iter().all(|v| *v == KoalaBear::new(0)));
+        assert!(encoded[118..214].iter().all(|v| *v == KoalaBear::new(0)));
+        assert!(encoded.iter().all(|v| v.as_canonical_u32() <= u16::MAX as u32));
+    }
+
+    #[test]
+    fn tiered_statement_rejects_noncanonical_slot_counts() {
+        let malformed = onuros_protocol::TieredPublicInputs {
+            tier: onuros_protocol::TransactionTier::Standard2x2,
+            anchor: [0; 32],
+            nullifiers: vec![[1; 32]],
+            output_commitments: vec![[2; 32]; 2],
+            fee: 1,
+            flags: 0,
+        };
+        assert!(encode_tiered_public_statement(&malformed).is_err());
+    }
+
+    #[test]
     fn public_statement_round_trips_exact_protocol_inputs() {
         let inputs = WormholePublicInputs {
             anchor: core::array::from_fn(|i| (i * 7) as u8),
