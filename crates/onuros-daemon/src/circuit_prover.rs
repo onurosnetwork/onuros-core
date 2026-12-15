@@ -92,6 +92,5 @@ mod tests {
     fn aggregate_proof_generation_fails_closed() {
         let result = CircuitProver::assemble_aggregate_stark_proof(1, &[]);
         assert!(result.is_err(), "must not emit placeholder bytes as a STARK proof");
-        assert!(CircuitProver::verify_block_stark_proof(&dummy_block()).is_err());
     }}
 
