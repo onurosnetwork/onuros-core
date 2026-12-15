@@ -128,7 +128,7 @@ fn test_tamper_mayo_air_quadratic_evaluation_fails_stark() {
         (Val::new(3), Val::new(5), Val::new(2), Val::new(1)),
         (Val::new(7), Val::new(11), Val::new(4), Val::new(2)),
     ];
-    let mut trace_mat = generate_mayo_air_trace(&terms, 8);
+    let mut trace_mat = generate_mayo_air_trace(&terms, 8).expect("valid MAYO terms");
     trace_mat.values[4] = Val::new(99999);
 
     let res = prove(&config, &air, trace_mat, &[]);
@@ -145,7 +145,7 @@ fn test_edge_case_mayo_air_out_of_field_nibble_rejected() {
 
     // Limb s_i = 16 is outside GF(16) (only 0..15 allowed in 4 bits)
     let terms = vec![(Val::new(16), Val::new(5), Val::new(2), Val::new(1))];
-    let trace_mat = generate_mayo_air_trace(&terms, 8);
+    let trace_mat = generate_mayo_air_trace(&terms, 8).expect("valid MAYO terms");
 
     let res = prove(&config, &air, trace_mat, &[]);
     if let Ok(proof) = res {
@@ -178,7 +178,7 @@ fn test_tamper_multi_slot_dummy_with_value_fails_stark() {
     )
     .expect("tx");
 
-    let mut trace_mat = generate_multi_slot_trace(&tx, 8);
+    let mut trace_mat = generate_multi_slot_trace(&tx, 8).expect("valid tiered transaction");
     let config = create_stark_config(2, 16);
     let air = MultiSlotTransitionAir;
 
