@@ -134,7 +134,7 @@ pub fn generate_multi_slot_trace(
     let rows = min_rows.max(slots_count.next_power_of_two().max(8));
     let mut values = Vec::with_capacity(rows * MULTI_SLOT_AIR_WIDTH);
     let mut acc = Val::new(0);
-    let fee_val = Val::new((tx.public_inputs.fee & MAX_SAFE_NOTE_VALUE) as u32);
+    let fee_val = Val::new(tx.public_inputs.fee as u32);
 
     for k in 0..slots_count {
         let (in_val_raw, in_dummy) = if k < tx.input_slots.len() {
@@ -366,7 +366,7 @@ pub fn prove_and_verify_batch(
 ) -> Result<(Proof<WormholeStarkConfig>, usize, std::time::Duration, std::time::Duration), String> {
     let config = create_stark_config(log_blowup, num_queries);
     let air = WormholeTransitionAir;
-    let trace = generate_transition_trace(transactions, 8);
+    let trace = generate_transition_trace(transactions, 8)?;
 
     let start_prove = Instant::now();
     let proof = prove(&config, &air, trace, &[])
@@ -433,7 +433,7 @@ mod tests {
             (Val::new(7), Val::new(11), Val::new(4), Val::new(2)),
             (Val::new(1), Val::new(2), Val::new(3), Val::new(1)),
         ];
-        let trace = generate_mayo_air_trace(&terms, 8);
+        let trace = generate_mayo_air_trace(&terms, 8).expect("valid MAYO terms");
 
         let proof = prove(&config, &air, trace, &[]).expect("mayo air proof");
         assert!(verify(&config, &air, &proof, &[]).is_ok());
@@ -487,7 +487,7 @@ mod tests {
 
         let config = create_stark_config(2, 16);
         let air = MultiSlotTransitionAir;
-        let trace = generate_multi_slot_trace(&tx, 8);
+        let trace = generate_multi_slot_trace(&tx, 8).expect("valid tiered transaction values");
 
         let proof = prove(&config, &air, trace, &[]).expect("multi slot prove");
         assert!(verify(&config, &air, &proof, &[]).is_ok());
