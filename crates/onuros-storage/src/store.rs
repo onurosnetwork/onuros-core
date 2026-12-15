@@ -97,6 +97,13 @@ impl WormholeStore {
         })
     }
 
+    /// Test-fixture-only bypass for wallet/storage unit tests.
+    /// This is not part of the default feature set and must never be enabled in production builds.
+    #[cfg(feature = "test-utils")]
+    pub fn commit_test_block(&self, block: &Block) -> Result<(), StorageError> {
+        self.commit_block_inner(block)
+    }
+
     /// Legacy raw block writes are permanently fail-closed.
     pub fn commit_block(&self, _block: &Block) -> Result<(), StorageError> {
         Err(StorageError::InconsistentState(
