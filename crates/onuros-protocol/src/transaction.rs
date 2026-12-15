@@ -84,9 +84,6 @@ pub fn solve_hash_for_gas(
     }
 }
 
-/// Deterministic 32-byte seed for the canonical Wormhole Testnet Faucet Treasury Authority.
-pub const FAUCET_TREASURY_SEED: [u8; 32] = *b"ONRS_WORMHOLE_TESTNET_FAUCET_V1_";
-
 /// Full off-chain private transaction witness for a Wormhole transfer.
 #[derive(Clone, Zeroize, ZeroizeOnDrop)]
 pub struct WormholeTransaction {
