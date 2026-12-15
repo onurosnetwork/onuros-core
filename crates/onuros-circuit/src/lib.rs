@@ -4,6 +4,7 @@
 extern crate std;
 
 pub mod field_adapter;
+pub mod blake3_schedule;
 pub mod mayo_air;
 pub mod recursive_air;
 pub mod stark_engine;
