@@ -8,7 +8,7 @@ use p3_air::{Air, AirBuilder, BaseAir, WindowAccess};
 use p3_field::{Field, PrimeCharacteristicRing};
 use p3_matrix::dense::RowMajorMatrix;
 
-/// The Plonky3 AIR specification for the Privacy Pools Proof of Innocence.
+/// Disabled placeholder for the Privacy Pools Proof of Innocence; intentionally unsatisfiable until full constraints exist.
 pub struct InnocenceAir;
 
 impl<F> BaseAir<F> for InnocenceAir {
