@@ -441,5 +441,29 @@ mod tests {
         let proof = prove(&config, &air, trace, &[]).expect("multi slot prove");
         assert!(verify(&config, &air, &proof, &[]).is_ok());
     }
+    #[test]
+    fn transition_trace_rejects_out_of_range_note_value() {
+        let mut rng = rand::rng();
+        let mut tree = IncrementalMerkleTree::new();
+        let sender = MayoKeyPair::generate(&mut rng).expect("sender");
+        let recipient = MayoKeyPair::generate(&mut rng).expect("recipient");
+        let input = Note::new(sender.public_key.address(), 1_000_000, [0x31; 32]);
+        let leaf = tree.append(input.commitment());
+        let root = tree.root();
+        let proof = tree.prove(leaf).expect("membership proof");
+        let output = Note::new(recipient.public_key.address(), 900_000, [0x32; 32]);
+        let mut tx = WormholeTransaction::create(
+            &sender, [0x33; 32], input, proof, root, output, 100_000, &mut rng,
+        ).expect("valid transaction");
+        tx.input_note.value = MAX_SAFE_NOTE_VALUE + 1;
+        assert!(generate_transition_trace(&[tx], 8).is_err());
+    }
+
+    #[test]
+    fn mayo_trace_rejects_limbs_outside_gf16() {
+        let terms = [(Val::new(16), Val::new(1), Val::new(2), Val::new(1))];
+        assert!(generate_mayo_air_trace(&terms, 8).is_err());
+    }
+
 }
 
