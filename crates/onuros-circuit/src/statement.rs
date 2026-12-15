@@ -75,6 +75,66 @@ pub fn encode_tiered_public_statement(
     Ok(out)
 }
 
+/// Strictly decodes the fixed-shape tiered ABI. Rejects non-canonical limbs,
+/// unsupported versions/domains/tiers, and non-zero unused slots in Standard2x2.
+pub fn decode_tiered_public_statement(
+    values: &[KoalaBear],
+) -> Result<onuros_protocol::TieredPublicInputs, &'static str> {
+    if values.len() != TIERED_PUBLIC_STATEMENT_LIMBS {
+        return Err("invalid tiered public statement width");
+    }
+    if values[0].as_canonical_u32() != STATEMENT_VERSION {
+        return Err("unsupported tiered public statement version");
+    }
+    for (index, expected) in STATEMENT_DOMAIN_WORDS.iter().enumerate() {
+        if values[1 + index].as_canonical_u32() != *expected as u32 {
+            return Err("invalid tiered public statement domain");
+        }
+    }
+    let tier = match values[5].as_canonical_u32() {
+        1 => onuros_protocol::TransactionTier::Standard2x2,
+        2 => onuros_protocol::TransactionTier::Batch4x8,
+        _ => return Err("unsupported tiered transaction type"),
+    };
+
+    let mut cursor = 6;
+    let anchor = read_hash_limbs(values, &mut cursor)?;
+    let mut nullifiers = Vec::with_capacity(TIERED_MAX_INPUTS);
+    for _ in 0..TIERED_MAX_INPUTS {
+        nullifiers.push(read_hash_limbs(values, &mut cursor)?);
+    }
+    let mut output_commitments = Vec::with_capacity(TIERED_MAX_OUTPUTS);
+    for _ in 0..TIERED_MAX_OUTPUTS {
+        output_commitments.push(read_hash_limbs(values, &mut cursor)?);
+    }
+    let fee = read_u64_limbs(values, &mut cursor)?;
+    let flags = read_u64_limbs(values, &mut cursor)?;
+    if cursor != values.len() {
+        return Err("tiered public statement decoder did not consume all limbs");
+    }
+
+    let (input_count, output_count) = match tier {
+        onuros_protocol::TransactionTier::Standard2x2 => (2, 2),
+        onuros_protocol::TransactionTier::Batch4x8 => (4, 8),
+    };
+    if nullifiers[input_count..].iter().any(|value| *value != [0; 32])
+        || output_commitments[output_count..].iter().any(|value| *value != [0; 32])
+    {
+        return Err("non-zero unused tiered statement slot");
+    }
+    nullifiers.truncate(input_count);
+    output_commitments.truncate(output_count);
+
+    Ok(onuros_protocol::TieredPublicInputs {
+        tier,
+        anchor,
+        nullifiers,
+        output_commitments,
+        fee,
+        flags,
+    })
+}
+
 /// Encodes the exact 112-byte protocol statement into canonical KoalaBear
 /// public values: version, domain tag, anchor, nullifier, output commitment,
 /// fee, and flags. No modular reduction or truncation is performed.
@@ -183,6 +243,24 @@ mod tests {
         assert!(encoded[54..86].iter().all(|v| *v == KoalaBear::new(0)));
         assert!(encoded[118..214].iter().all(|v| *v == KoalaBear::new(0)));
         assert!(encoded.iter().all(|v| v.as_canonical_u32() <= u16::MAX as u32));
+    }
+
+    #[test]
+    fn tiered_statement_round_trips_and_rejects_nonzero_padding() {
+        let standard = onuros_protocol::TieredPublicInputs {
+            tier: onuros_protocol::TransactionTier::Standard2x2,
+            anchor: [0x41; 32],
+            nullifiers: vec![[0x42; 32]; 2],
+            output_commitments: vec![[0x43; 32]; 2],
+            fee: 100_000,
+            flags: 7,
+        };
+        let encoded = encode_tiered_public_statement(&standard).expect("encode");
+        assert_eq!(decode_tiered_public_statement(&encoded), Ok(standard));
+
+        let mut malformed_padding = encoded;
+        malformed_padding[54] = KoalaBear::new(1);
+        assert!(decode_tiered_public_statement(&malformed_padding).is_err());
     }
 
     #[test]
