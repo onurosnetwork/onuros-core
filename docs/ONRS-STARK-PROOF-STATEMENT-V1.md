@@ -29,7 +29,7 @@ The circuit ABI encodes these bytes into KoalaBear public values without modular
 3. anchor, nullifier, output commitment (16 little-endian u16 limbs each);
 4. fee and flags (four little-endian u16 limbs each).
 
-Total: 61 field elements. Every encoded limb is at most 65,535, below the KoalaBear modulus. This is an injective byte-to-limb encoding. The implementation lives in `crates/onuros-circuit/src/statement.rs`.
+Total: 61 field elements. Every encoded limb is at most 65,535, below the KoalaBear modulus. This is an injective byte-to-limb encoding. The implementation lives in `crates/onuros-circuit/src/statement.rs`. A strict decoder now checks the exact 61-element width, version, domain words, and that every data limb fits in `u16`, then reconstructs the exact 112-byte protocol fields. Round-trip tests include full-width `u64` values; negative tests cover wrong width, version, domain, and oversized limbs.
 
 This ABI alone is not sufficient: each public value must be constrained to the witness-derived value in the AIR, and the verifier must pass the exact same public-value vector to Plonky3 verification.
 
@@ -98,7 +98,7 @@ The consensus `BlockProofVerifier` must only be implemented after this verifier 
 
 ## 7. Implementation sequence
 
-1. **Public statement ABI** — implemented: fixed-width u16 limb encoding and byte-change regression tests.
+1. **Public statement ABI** — implemented: fixed-width u16 limb encoding, strict canonical decoding, round-trip tests, and malformed-input regression tests.
 2. **Public-value binding AIR** — next: expose public values through the Plonky3 AIR builder and constrain every public limb to the corresponding trace witness.
 3. **Single-note relation** — implement and test note commitment, Merkle path, ownership authorization, nullifier, output commitment, and timelock.
 4. **Integer-safe balance relation** — explicit carries and aggregate bounds; no field wraparound.
