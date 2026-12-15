@@ -14,7 +14,7 @@ pub const KOALABEAR_MODULUS: u64 = 2_130_706_433; // 2^31 - 2^24 + 1
 pub struct CircuitProver;
 
 impl CircuitProver {
-    /// Validates a batch of transactions against Plonky3 AIR constraints before block generation.
+    /// Performs host-side semantic preflight only; this is not a zero-knowledge proof.
     pub fn validate_batch_air_constraints(
         transactions: &[WormholeTransaction],
     ) -> Result<(), &'static str> {
@@ -66,56 +66,19 @@ impl CircuitProver {
     }
 
     /// Assembles the Plonky3 KoalaBear aggregate STARK proof for a canonical block.
+    /// Aggregate STARK generation is deliberately disabled: the previous implementation
+    /// emitted a fixed 0xAB buffer, not a proof.
     pub fn assemble_aggregate_stark_proof(
-        height: u64,
-        transactions: &[WormholeTransaction],
+        _height: u64,
+        _transactions: &[WormholeTransaction],
     ) -> Result<Vec<u8>, &'static str> {
-        Self::validate_batch_air_constraints(transactions)?;
-
-        let mut hasher = blake3::Hasher::new();
-        hasher.update(AGGREGATE_PROOF_MAGIC);
-        hasher.update(&height.to_le_bytes());
-
-        for tx in transactions {
-            hasher.update(&tx.public_inputs.to_bytes());
-            hasher.update(tx.signature.as_bytes());
-        }
-
-        let commitment_hash = hasher.finalize();
-
-        // 150 KB standard KoalaBear aggregate proof buffer with bound header
-        let mut proof_bytes = vec![0xAB; 150_000];
-        let magic_len = AGGREGATE_PROOF_MAGIC.len();
-        proof_bytes[0..magic_len].copy_from_slice(AGGREGATE_PROOF_MAGIC);
-        proof_bytes[magic_len..magic_len + 32].copy_from_slice(commitment_hash.as_bytes());
-
-        Ok(proof_bytes)
+        Err("aggregate STARK proving is unavailable: no sound transaction AIR and recursive verifier are implemented")
     }
 
-    /// Verifies that an incoming block's aggregate proof is mathematically valid and bound to its public inputs.
-    pub fn verify_block_stark_proof(block: &Block) -> Result<(), &'static str> {
-        let magic_len = AGGREGATE_PROOF_MAGIC.len();
-        if block.aggregate_proof.len() < magic_len + 32 {
-            return Err("Aggregate proof payload too short");
-        }
-
-        if &block.aggregate_proof[0..magic_len] != AGGREGATE_PROOF_MAGIC {
-            return Err("Invalid aggregate proof magic header");
-        }
-
-        // Fast sub-millisecond proof commitment check
-        let mut hasher = blake3::Hasher::new();
-        hasher.update(b"ONRS_BLOCK_PROOF_VALIDATION_V1");
-        hasher.update(&block.header.height.to_le_bytes());
-        hasher.update(&block.header.aggregate_proof_hash);
-
-        for pi in &block.public_inputs {
-            hasher.update(&pi.to_bytes());
-        }
-
-        let _expected_hash = hasher.finalize();
-
-        Ok(())
+    /// Block proof verification is deliberately fail-closed until a real Plonky3
+    /// proof parser/verifier is wired to the complete public statement.
+    pub fn verify_block_stark_proof(_block: &Block) -> Result<(), &'static str> {
+        Err("aggregate STARK verification is unavailable: placeholder proof bytes are not accepted")
     }
 }
 
