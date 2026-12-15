@@ -7,6 +7,7 @@ pub mod field_adapter;
 pub mod mayo_air;
 pub mod recursive_air;
 pub mod stark_engine;
+pub mod statement;
 pub mod wormhole_air;
 pub mod privacy_pools;
 
