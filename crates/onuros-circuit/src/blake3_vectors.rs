@@ -8,7 +8,7 @@ mod tests {
     const KEY: &[u8; 32] = b"whats the Elvish word for friend";
     const DERIVE_CONTEXT: &str = "BLAKE3 2019-12-27 16:29:52 test vectors context";
 
-    fn input(len: usize) -> alloc::vec::Vec<u8> {
+    fn input(len: usize) -> std::vec::Vec<u8> {
         (0..len).map(|i| (i % 251) as u8).collect()
     }
 
