@@ -1,6 +1,8 @@
 //! 32-Level Merkle Tree for Shielded Note Commitments
 
 pub const MERKLE_DEPTH: usize = 32;
+/// The tree's index is exactly 32 bits wide, even though the wire type is u64.
+pub const MERKLE_CAPACITY: u64 = 1u64 << MERKLE_DEPTH;
 
 /// A 32-level Merkle membership proof proving a note commitment exists in state.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -11,7 +13,15 @@ pub struct MerkleProof {
 
 impl MerkleProof {
     /// Verifies that `leaf` belongs to the tree with the given `expected_root`.
+    ///
+    /// Rejects indices that cannot be represented by the 32 path-direction bits.
+    /// Without this check, any high bits in the u64 index would be silently
+    /// ignored and an out-of-range index could alias a valid 32-bit path.
     pub fn verify(&self, leaf: &[u8; 32], expected_root: &[u8; 32]) -> bool {
+        if self.leaf_index >= MERKLE_CAPACITY {
+            return false;
+        }
+
         let mut current = *leaf;
         for (i, sibling) in self.siblings.iter().enumerate() {
             let is_right = ((self.leaf_index >> i) & 1) == 1;
@@ -96,7 +106,11 @@ impl IncrementalMerkleTree {
 
     /// Generates a membership proof for a given leaf index.
     pub fn prove(&self, index: u64) -> Result<MerkleProof, &'static str> {
-        if index as usize >= self.leaves.len() {
+        if index >= MERKLE_CAPACITY {
+            return Err("Leaf index exceeds 32-level Merkle tree capacity");
+        }
+        let index = usize::try_from(index).map_err(|_| "Leaf index does not fit this platform")?;
+        if index >= self.leaves.len() {
             return Err("Leaf index out of bounds");
         }
 
@@ -125,7 +139,7 @@ impl IncrementalMerkleTree {
         }
 
         Ok(MerkleProof {
-            leaf_index: index,
+            leaf_index: index as u64,
             siblings,
         })
     }
@@ -164,8 +178,43 @@ mod tests {
         assert!(proof1.verify(&leaf1, &root));
         assert!(proof2.verify(&leaf2, &root));
 
-        // Tampered leaf must fail verification
+        // Tampered leaf must fail verification.
         let fake_leaf = [0xFF; 32];
         assert!(!proof0.verify(&fake_leaf, &root));
+    }
+
+    #[test]
+    fn rejects_indices_with_bits_above_the_32_level_path() {
+        let mut tree = IncrementalMerkleTree::new();
+        let leaf = [0xA5; 32];
+        let index = tree.append(leaf);
+        let root = tree.root();
+        let proof = tree.prove(index).expect("valid proof");
+
+        // Before the fix, this aliased index 0 because verification only read
+        // the low 32 bits when selecting left/right at each Merkle level.
+        let aliased = MerkleProof {
+            leaf_index: index + MERKLE_CAPACITY,
+            siblings: proof.siblings,
+        };
+        assert!(!aliased.verify(&leaf, &root));
+        assert!(tree.prove(MERKLE_CAPACITY).is_err());
+        assert!(tree.prove(u64::MAX).is_err());
+    }
+
+    #[test]
+    fn rejects_a_tampered_sibling_and_wrong_root() {
+        let mut tree = IncrementalMerkleTree::new();
+        let leaf0 = [0x11; 32];
+        let leaf1 = [0x22; 32];
+        tree.append(leaf0);
+        tree.append(leaf1);
+        let root = tree.root();
+        let mut proof = tree.prove(0).expect("proof");
+
+        proof.siblings[0][0] ^= 1;
+        assert!(!proof.verify(&leaf0, &root));
+        let valid = tree.prove(0).expect("valid proof");
+        assert!(!valid.verify(&leaf0, &[0xFF; 32]));
     }
 }
