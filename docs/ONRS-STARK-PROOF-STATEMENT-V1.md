@@ -1,0 +1,110 @@
+# ONRS Shielded-Transaction STARK Statement — Engineering Specification
+
+**Status:** design baseline; not a production proof specification or security approval.  
+**Applies to:** `onuros-protocol::WormholePublicInputs` (current 112-byte V1 wire statement).  
+**Implementation status:** canonical field-limb encoding is implemented in `onuros-circuit::statement`; no complete transaction AIR or production verifier exists.
+
+## 1. Security boundary
+
+A valid transaction proof must establish that one state transition is valid without revealing the note owner, note value, spending secret, note blinding, or Merkle path. The verifier receives only the public statement and a proof. The verifier must not trust values supplied by the prover outside the proof statement.
+
+The current `WormholeTransitionAir` proves only a 29-bit range decomposition and a single-input balance equation. It does not bind its trace to the 112-byte public statement. It does not prove Merkle membership, ownership, nullifier derivation, output commitment opening, MAYO authorization, or the state-tree update. It must not be used as a transaction-validity verifier.
+
+## 2. Current public statement encoding
+
+The existing 112-byte encoding is retained for compatibility:
+
+| Offset | Bytes | Field |
+|---:|---:|---|
+| 0 | 32 | anchor Merkle root |
+| 32 | 32 | nullifier |
+| 64 | 32 | output note commitment |
+| 96 | 8 | fee, unsigned little-endian |
+| 104 | 8 | flags, unsigned little-endian |
+
+The circuit ABI encodes these bytes into KoalaBear public values without modular reduction:
+
+1. statement version (one field element, value 1);
+2. four fixed domain words `ONRS-PROF`;
+3. anchor, nullifier, output commitment (16 little-endian u16 limbs each);
+4. fee and flags (four little-endian u16 limbs each).
+
+Total: 61 field elements. Every encoded limb is at most 65,535, below the KoalaBear modulus. This is an injective byte-to-limb encoding. The implementation lives in `crates/onuros-circuit/src/statement.rs`.
+
+This ABI alone is not sufficient: each public value must be constrained to the witness-derived value in the AIR, and the verifier must pass the exact same public-value vector to Plonky3 verification.
+
+## 3. Required private witness
+
+For each spend, the witness must contain:
+
+- input note owner / authorization material;
+- input note value, blinding, and unlock timestamp;
+- 32-level Merkle authentication path and leaf index;
+- spending authorization secret or signature witness;
+- output note owner, value, blinding, and unlock timestamp;
+- any change outputs;
+- the exact fee and transaction flags.
+
+Secret material must remain private and be zeroized where practical. No RPC or block DTO may serialize this witness.
+
+## 4. Required constraints
+
+A production transaction AIR must constrain all of the following, not merely check them in host code:
+
+1. **Anchor binding:** the witness Merkle path starts from the private input note commitment and reconstructs the public anchor.
+2. **Merkle membership:** all 32 path levels use the protocol's canonical node ordering and domain separation; leaf-index bits are boolean and all 64 index bits are handled without truncation.
+3. **Spend authorization:** the private authorization witness is cryptographically tied to the note owner. A free-standing random spending secret is not sufficient unless its derivation is itself tied to the owner.
+4. **Nullifier binding:** the circuit derives the nullifier from the authorized note witness and constrains it to the public nullifier.
+5. **Output opening:** the circuit derives the output commitment from output owner, value, blinding, and timelock and constrains it to the public output commitment.
+6. **Value conservation:** sum(input values) equals sum(output values) plus fee using bounded integer arithmetic with explicit carries; field wraparound is forbidden.
+7. **Timelock:** the note's unlock condition is checked against a consensus-supplied, public MTP value.
+8. **Fee policy:** minimum/maximum fee and flag semantics are enforced in-circuit or by a separately authenticated consensus rule.
+9. **State transition:** the public anchor and all new output commitments are bound to the canonical state-root transition. A single-output statement must not silently stand in for multi-output state insertion.
+10. **Network and protocol domain:** the proof is bound to chain ID, protocol version, and statement version so a proof cannot be replayed across networks or incompatible protocol versions.
+
+## 5. Cryptographic design decisions that must be resolved
+
+### Hash functions
+
+Current note commitments, nullifiers, and Merkle nodes use BLAKE3. The current KoalaBear AIR does not implement BLAKE3. A production circuit must either implement and test BLAKE3 constraints (including byte/word decomposition and exact padding) or migrate the protocol to a specified algebraic hash with a versioned commitment/tree migration. Silently substituting a different hash inside the circuit is forbidden.
+
+### Authorization
+
+The current transaction object carries a MAYO signature and a MAYO public key, but the partial `MayoEvaluationAir` only checks selected quadratic-form arithmetic. It is not MAYO verification. The design must choose and prove one complete authorization relation: full MAYO verification in-circuit, or a privacy-preserving spend-key construction with a cryptographic derivation from the note owner. Host-side signature verification alone does not prove shielded ownership to a light client.
+
+### Integer arithmetic
+
+Every note value is currently restricted to 29 bits in the partial AIR. Multi-input/multi-output sums require explicit carry/range constraints across the full supported slot count. A field accumulator without bounded decomposition is not acceptable. The protocol must specify the maximum number of inputs/outputs and the maximum aggregate value per transaction.
+
+### Recursive aggregation
+
+Recursive aggregation is a separate circuit that must verify the complete child STARK verifier relation, including FRI openings, transcript challenges, Merkle authentication, and child public values. Root-continuity checks and caller-supplied `is_valid` flags do not constitute recursive verification.
+
+## 6. Verifier requirements
+
+The production verifier must:
+
+- accept a canonical, versioned public statement and proof bytes;
+- reject malformed encodings, wrong statement lengths, unknown versions, and non-canonical field elements;
+- verify the STARK/FRI proof and all public-value bindings;
+- bind the proof to chain ID, protocol version, block context, and transaction ordering;
+- reject duplicate nullifiers at block level;
+- have independent positive and adversarial negative test vectors;
+- be deterministic across supported platforms and compiler configurations.
+
+The consensus `BlockProofVerifier` must only be implemented after this verifier is complete and independently tested. Storage commit must remain behind the `ValidatedBlock` boundary until then.
+
+## 7. Implementation sequence
+
+1. **Public statement ABI** — implemented: fixed-width u16 limb encoding and byte-change regression tests.
+2. **Public-value binding AIR** — next: expose public values through the Plonky3 AIR builder and constrain every public limb to the corresponding trace witness.
+3. **Single-note relation** — implement and test note commitment, Merkle path, ownership authorization, nullifier, output commitment, and timelock.
+4. **Integer-safe balance relation** — explicit carries and aggregate bounds; no field wraparound.
+5. **Independent verifier API** — parse and verify proof bytes against the exact public statement.
+6. **Adversarial tests and vectors** — tamper every witness component and public limb; malformed-proof and cross-network replay tests.
+7. **Multi-output and recursive proofs** — only after the single-note statement is complete.
+8. **Consensus activation** — only after review, reproducible CI, fuzzing, independent cryptographic review, and testnet migration planning.
+
+## 8. Non-goals for this baseline
+
+This document does not claim a finished ZK protocol, post-quantum ZK security, recursive proof soundness, production TPS, or production readiness. MAYO's post-quantum signature properties do not automatically make the STARK proof system post-quantum secure; the complete proof stack, hash functions, field, transcript, and FRI parameters require their own analysis.
