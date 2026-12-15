@@ -98,7 +98,7 @@ The consensus `BlockProofVerifier` must only be implemented after this verifier 
 
 ### Current partial multi-slot AIR status
 
-The experimental multi-slot trace now carries five independently range-checked 29-bit values per row: input value, output value, fee, cumulative input total, and cumulative output total. The AIR enforces cumulative-total transitions and final conservation with both sides below `2^30`, which is below the KoalaBear modulus. The trace builder rejects aggregate input or output totals above `2^29 - 1`. Adversarial tests cover fee-bit tampering, active rows after padding, missing final-slot markers, and individually in-range notes whose aggregate exceeds the cap. This remains a balance/range subcircuit only; it is not bound to the public statement or the complete note/authorization relation.
+The experimental multi-slot trace now carries five independently range-checked 29-bit values per row: input value, output value, fee, cumulative input total, and cumulative output total. The AIR enforces cumulative-total transitions and final conservation with both sides below `2^30`, which is below the KoalaBear modulus. The trace builder rejects aggregate input or output totals above `2^29 - 1`. The AIR declares one public value and constrains every active row's fee to that verifier-supplied value; a proof verified with a different public fee is rejected. Adversarial tests cover fee-bit tampering, public-fee substitution, active rows after padding, missing final-slot markers, and individually in-range notes whose aggregate exceeds the cap. This remains a balance/range subcircuit only: it does not yet bind the 61-element public-statement ABI, or prove the complete note/authorization relation.
 
 ## 7. Implementation sequence
 
