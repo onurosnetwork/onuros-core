@@ -8,7 +8,7 @@
 
 A valid transaction proof must establish that one state transition is valid without revealing the note owner, note value, spending secret, note blinding, or Merkle path. The verifier receives only the public statement and a proof. The verifier must not trust values supplied by the prover outside the proof statement.
 
-The current `WormholeTransitionAir` proves only a 29-bit range decomposition and a single-input balance equation. It does not bind its trace to the 112-byte public statement. It does not prove Merkle membership, ownership, nullifier derivation, output commitment opening, MAYO authorization, or the state-tree update. It must not be used as a transaction-validity verifier.
+The current `WormholeTransitionAir` proves only a 29-bit range decomposition and a single-input balance equation. The experimental `MultiSlotTransitionAir` additionally range-checks each slot, fee, and cumulative input/output totals; enforces dummy-slot zero values and slot sequencing; and checks aggregate conservation. To avoid field wraparound, its current implementation conservatively caps each transaction's cumulative input and output totals at `2^29 - 1`. This is not yet the wider integer/carry design required for full protocol value limits. Neither AIR binds its trace to the 112-byte public statement. Neither proves Merkle membership, ownership, nullifier derivation, output commitment opening, MAYO authorization, or the state-tree update. Neither may be used as a transaction-validity verifier.
 
 ## 2. Current public statement encoding
 
@@ -76,7 +76,7 @@ The current transaction object carries a MAYO signature and a MAYO public key, b
 
 ### Integer arithmetic
 
-Every note value is currently restricted to 29 bits in the partial AIR. Multi-input/multi-output sums require explicit carry/range constraints across the full supported slot count. A field accumulator without bounded decomposition is not acceptable. The protocol must specify the maximum number of inputs/outputs and the maximum aggregate value per transaction.
+Every note value and fee are currently restricted to 29 bits in the partial AIR. The experimental multi-slot AIR also decomposes cumulative input and output totals into 29-bit values, and the trace generator rejects any transaction whose cumulative input or output exceeds `2^29 - 1`. This conservative cap prevents modular wraparound in this subcircuit, but it is not the final protocol-wide amount design. Supporting larger aggregate values requires explicit carry/range constraints across the full supported slot count. A field accumulator without bounded decomposition is not acceptable. The protocol must specify the maximum number of inputs/outputs and the maximum aggregate value per transaction.
 
 ### Recursive aggregation
 
@@ -95,6 +95,10 @@ The production verifier must:
 - be deterministic across supported platforms and compiler configurations.
 
 The consensus `BlockProofVerifier` must only be implemented after this verifier is complete and independently tested. Storage commit must remain behind the `ValidatedBlock` boundary until then.
+
+### Current partial multi-slot AIR status
+
+The experimental multi-slot trace now carries five independently range-checked 29-bit values per row: input value, output value, fee, cumulative input total, and cumulative output total. The AIR enforces cumulative-total transitions and final conservation with both sides below `2^30`, which is below the KoalaBear modulus. The trace builder rejects aggregate input or output totals above `2^29 - 1`. Adversarial tests cover fee-bit tampering, active rows after padding, missing final-slot markers, and individually in-range notes whose aggregate exceeds the cap. This remains a balance/range subcircuit only; it is not bound to the public statement or the complete note/authorization relation.
 
 ## 7. Implementation sequence
 
