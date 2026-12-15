@@ -11,7 +11,11 @@ use crate::mining::check_pow;
 use onuros_protocol::FLAG_FAUCET_MINT;
 use std::collections::HashSet;
 
-pub trait BlockProofVerifier {
+mod proof_verifier_sealed {
+    pub trait Sealed {}
+}
+
+pub trait BlockProofVerifier: proof_verifier_sealed::Sealed {
     fn verify_block_proof(&self, block: &Block) -> Result<(), &'static str>;
 }
 
@@ -106,6 +110,7 @@ mod tests {
     use super::*;
 
     struct RejectAllProofs;
+    impl proof_verifier_sealed::Sealed for RejectAllProofs {}
     impl BlockProofVerifier for RejectAllProofs {
         fn verify_block_proof(&self, _block: &Block) -> Result<(), &'static str> {
             Err("No production cryptographic proof verifier is configured")
