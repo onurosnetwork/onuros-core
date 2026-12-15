@@ -185,16 +185,16 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
             .when_transition()
             .when(is_active)
             .when(not_final.clone())
-            .assert_eq(next[4], AB::Expr::ONE);
+            .assert_eq(next[5], AB::Expr::ONE);
         builder
             .when_transition()
             .when(is_active)
             .when(is_final)
-            .assert_eq(next[4], AB::Expr::ZERO);
+            .assert_eq(next[5], AB::Expr::ZERO);
         builder
             .when_transition()
             .when(AB::Expr::ONE - is_active.into())
-            .assert_eq(next[4], AB::Expr::ZERO);
+            .assert_eq(next[5], AB::Expr::ZERO);
 
         // The final active row must be the last row of the trace.
         builder.when_last_row().when(is_active).assert_eq(is_final, AB::Expr::ONE);
@@ -203,7 +203,7 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         builder
             .when_transition()
             .when(is_active)
-            .when(not_final)
+            .when(not_final.clone())
             .assert_eq(next[2], fee);
 
         // Cumulative input/output totals advance independently. Each total is
