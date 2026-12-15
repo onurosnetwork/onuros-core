@@ -103,7 +103,40 @@ pub fn decode_public_statement(
 
 #[cfg(test)]
 mod tests {
-    use super::*;\n\n    #[test]\n    fn public_statement_round_trips_exact_protocol_inputs() {\n        let inputs = WormholePublicInputs {\n            anchor: core::array::from_fn(|i| (i * 7) as u8),\n            nullifier: [0xA5; 32],\n            output_commitment: [0x5A; 32],\n            fee: u64::MAX - 17,\n            flags: 0xFEDC_BA98_7654_3210,\n        };\n        let encoded = encode_public_statement(&inputs);\n        assert_eq!(decode_public_statement(&encoded), Ok(inputs));\n    }\n\n    #[test]\n    fn decoder_rejects_wrong_width_version_domain_and_non_u16_limbs() {\n        let inputs = WormholePublicInputs { anchor: [1; 32], nullifier: [2; 32], output_commitment: [3; 32], fee: 4, flags: 5 };\n        let encoded = encode_public_statement(&inputs);\n\n        assert!(decode_public_statement(&encoded[..encoded.len() - 1]).is_err());\n\n        let mut wrong_version = encoded.clone();\n        wrong_version[0] = KoalaBear::new(STATEMENT_VERSION + 1);\n        assert!(decode_public_statement(&wrong_version).is_err());\n\n        let mut wrong_domain = encoded.clone();\n        wrong_domain[1] = KoalaBear::new(0);\n        assert!(decode_public_statement(&wrong_domain).is_err());\n\n        let mut oversized_limb = encoded;\n        oversized_limb[1 + STATEMENT_DOMAIN_WORDS.len()] = KoalaBear::new(65_536);\n        assert!(decode_public_statement(&oversized_limb).is_err());\n    }
+    use super::*;
+
+    #[test]
+    fn public_statement_round_trips_exact_protocol_inputs() {
+        let inputs = WormholePublicInputs {
+            anchor: core::array::from_fn(|i| (i * 7) as u8),
+            nullifier: [0xA5; 32],
+            output_commitment: [0x5A; 32],
+            fee: u64::MAX - 17,
+            flags: 0xFEDC_BA98_7654_3210,
+        };
+        let encoded = encode_public_statement(&inputs);
+        assert_eq!(decode_public_statement(&encoded), Ok(inputs));
+    }
+
+    #[test]
+    fn decoder_rejects_wrong_width_version_domain_and_non_u16_limbs() {
+        let inputs = WormholePublicInputs { anchor: [1; 32], nullifier: [2; 32], output_commitment: [3; 32], fee: 4, flags: 5 };
+        let encoded = encode_public_statement(&inputs);
+
+        assert!(decode_public_statement(&encoded[..encoded.len() - 1]).is_err());
+
+        let mut wrong_version = encoded.clone();
+        wrong_version[0] = KoalaBear::new(STATEMENT_VERSION + 1);
+        assert!(decode_public_statement(&wrong_version).is_err());
+
+        let mut wrong_domain = encoded.clone();
+        wrong_domain[1] = KoalaBear::new(0);
+        assert!(decode_public_statement(&wrong_domain).is_err());
+
+        let mut oversized_limb = encoded;
+        oversized_limb[1 + STATEMENT_DOMAIN_WORDS.len()] = KoalaBear::new(65_536);
+        assert!(decode_public_statement(&oversized_limb).is_err());
+    }
 
     #[test]
     fn statement_encoding_is_fixed_width_and_injective_over_bytes() {
