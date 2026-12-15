@@ -455,9 +455,16 @@ mod tests {
         let config = create_stark_config(2, 16);
         let air = MultiSlotTransitionAir;
         let trace = generate_multi_slot_trace(&tx, 8).expect("valid tiered transaction values");
+        let public_fee = [Val::new(tx.public_inputs.fee as u32)];
 
-        let proof = prove(&config, &air, trace.clone(), &[]).expect("multi slot prove");
-        assert!(verify(&config, &air, &proof, &[]).is_ok());
+        let proof = prove(&config, &air, trace.clone(), &public_fee).expect("multi slot prove");
+        assert!(verify(&config, &air, &proof, &public_fee).is_ok());
+
+        let wrong_public_fee = [Val::new(tx.public_inputs.fee as u32 + 1)];
+        assert!(
+            verify(&config, &air, &proof, &wrong_public_fee).is_err(),
+            "proof must be bound to the verifier-supplied public fee"
+        );
 
         // Adversarial witness mutations must fail at the AIR constraint layer.
         // A 1-input/2-output transaction has two active rows followed by padding.
