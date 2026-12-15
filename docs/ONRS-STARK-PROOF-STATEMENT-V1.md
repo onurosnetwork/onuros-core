@@ -111,6 +111,10 @@ The production verifier must:
 
 The consensus `BlockProofVerifier` must only be implemented after this verifier is complete and independently tested. Storage commit must remain behind the `ValidatedBlock` boundary until then.
 
+### Tiered host-side preflight hardening
+
+The tiered transaction constructor and `verify_integrity` now use checked aggregation for input and output note values, rejecting u64 overflow rather than relying on release-mode integer behavior. `verify_integrity` also validates the public nullifier and output-commitment vector lengths against the selected tier before indexing them. Regression tests cover input-total overflow, malformed public vector lengths, and overflow during integrity verification. These host-side checks are defense-in-depth only; they do not replace the corresponding in-circuit integer and witness constraints.
+
 ### Current partial multi-slot AIR status
 
 The experimental multi-slot trace now carries five independently range-checked 29-bit values per row: input value, output value, fee, cumulative input total, and cumulative output total. The AIR enforces cumulative-total transitions and final conservation with both sides below `2^30`, which is below the KoalaBear modulus. The trace builder rejects aggregate input or output totals above `2^29 - 1`. The AIR declares all 222 public values, binds every active-row statement limb to its verifier-supplied value, range-checks every limb as u16, fixes the version/domain, and constrains the fee ABI to the supported 29-bit range. Adversarial tests cover fee-bit tampering, substitution of version/domain/anchor/nullifier/output commitment/fee/flags, active rows after padding, missing final-slot markers, and individually in-range notes whose aggregate exceeds the cap. This remains a balance/range subcircuit only: it does not yet prove the complete note/authorization relation.
