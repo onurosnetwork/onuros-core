@@ -481,6 +481,15 @@ mod tests {
 
         tx.public_inputs.nullifiers.pop();
         assert_eq!(tx.verify_integrity(), Err("Public nullifier count mismatch"));
+
+        let mut bad_outputs = tx.clone();
+        bad_outputs.public_inputs.output_commitments.pop();
+        assert_eq!(bad_outputs.verify_integrity(), Err("Public output commitment count mismatch"));
+
+        let mut overflowing = tx.clone();
+        overflowing.input_slots[0].note.value = u64::MAX;
+        overflowing.input_slots[1].note.value = 1;
+        assert_eq!(overflowing.verify_integrity(), Err("Input total overflow"));
     }
 
     #[test]
