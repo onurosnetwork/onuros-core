@@ -93,15 +93,7 @@ mod tests {
 
         // 4. Block aggregation
         let mut aggregator = BlockAggregator::new(tree);
-        let block = aggregator.aggregate_block(&mempool, 10, 1700000000).expect("aggregate");
-
-        assert_eq!(block.header.height, 1);
-        assert_eq!(block.header.transactions_count, 1);
-        assert_eq!(block.public_inputs.len(), 1);
-
-        // Block size should be ~150 KB proof + 112B tx + 116B header
-        let size = block.size_bytes();
-        assert!(size < 160_000, "Block size should be compact: got {size}");
+        assert!(aggregator.aggregate_block(&mempool, 10, 1700000000).is_err(), "must not produce blocks with placeholder aggregate proofs");
     }
 }
 
