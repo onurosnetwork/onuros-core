@@ -202,7 +202,10 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         // nullifier [21..37], output commitment [37..53], fee [53..57],
         // flags [57..61]. The circuit's supported fee is 29-bit.
         builder.when(is_active).assert_eq(public_values[0], AB::Expr::ONE);
-        builder.when(is_active).assert_eq(public_values[53], public_values[53]);
+        builder.when(is_active).assert_eq(public_values[1], AB::Expr::from_u32(0x4E4F));
+        builder.when(is_active).assert_eq(public_values[2], AB::Expr::from_u32(0x5352));
+        builder.when(is_active).assert_eq(public_values[3], AB::Expr::from_u32(0x5250));
+        builder.when(is_active).assert_eq(public_values[4], AB::Expr::from_u32(0x464F));
         builder.when(is_active).assert_eq(public_values[55], AB::Expr::ZERO);
         builder.when(is_active).assert_eq(public_values[56], AB::Expr::ZERO);
         let public_fee = public_values[53] + public_values[54] * AB::Expr::from_u32(1 << 16);
