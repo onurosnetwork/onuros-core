@@ -208,7 +208,7 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         builder.when(is_active).assert_eq(public_values[3], AB::Expr::from_u32(0x5250));
         builder.when(is_active).assert_eq(public_values[4], AB::Expr::from_u32(0x464F));
         let tier = public_values[5].into();
-        builder.when(is_active).assert_zero((tier - AB::Expr::ONE) * (tier - AB::Expr::from_u32(2)));
+        builder.when(is_active).assert_zero((tier.clone() - AB::Expr::ONE) * (tier.clone() - AB::Expr::from_u32(2)));
         let standard_tier = AB::Expr::from_u32(2) - tier;
         for index in (54..86).chain(118..214) {
             builder.when(is_active).when(standard_tier.clone())
