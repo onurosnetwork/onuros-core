@@ -121,11 +121,23 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
 
         let next_acc = next[3];
 
-        // 1. Boolean flags
+        // 1. Boolean flags and canonical inactive rows.
         builder.assert_bool(is_active);
         builder.assert_bool(is_final);
         builder.assert_bool(in_is_dummy);
         builder.assert_bool(out_is_dummy);
+        // Padding must be the all-zero row. Otherwise an inactive row could
+        // carry unconstrained values that later circuits might accidentally use.
+        for (column, value) in local.iter().enumerate() {
+            if column != 4 {
+                builder.when(AB::Expr::ONE - is_active.into())
+                    .assert_eq(*value, AB::Expr::ZERO);
+            }
+        }
+        // A final marker is meaningful only on an active slot.
+        builder.when(is_final).assert_eq(is_active, AB::Expr::ONE);
+        // The accumulator starts at zero; no prover-chosen offset is allowed.
+        builder.when_first_row().assert_eq(acc, AB::Expr::ZERO);
 
         // 2. Range decomposition: 58 boolean bits (29 in + 29 out)
         let bit_cols = &local[MULTI_SLOT_BASE_COLS..MULTI_SLOT_AIR_WIDTH];
@@ -147,16 +159,36 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         builder.when(in_is_dummy).assert_eq(in_val, AB::Expr::ZERO);
         builder.when(out_is_dummy).assert_eq(out_val, AB::Expr::ZERO);
 
-        // 4. Accumulator transitions:
-        // When not final: next_acc == acc + in_val - out_val
+        // 4. Accumulator transitions and row sequencing.
+        // Every active non-final slot must be followed by another active slot;
+        // every final slot must be followed by canonical inactive padding.
         let not_final = AB::Expr::ONE - is_final.into();
         builder
             .when_transition()
             .when(is_active)
+            .when(not_final.clone())
+            .assert_eq(next[4], AB::Expr::ONE);
+        builder
+            .when_transition()
+            .when(is_active)
+            .when(is_final)
+            .assert_eq(next[4], AB::Expr::ZERO);
+
+        // Fee is a transaction-wide public witness value, not a per-row knob.
+        builder
+            .when_transition()
+            .when(is_active)
             .when(not_final)
+            .assert_eq(next[2], fee);
+
+        // When not final: next_acc == acc + in_val - out_val.
+        builder
+            .when_transition()
+            .when(is_active)
+            .when(AB::Expr::ONE - is_final.into())
             .assert_eq(next_acc, acc + in_val - out_val);
 
-        // When final: current balance must equal fee
+        // When final: current balance must equal the single transaction fee.
         builder
             .when(is_active)
             .when(is_final)
