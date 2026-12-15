@@ -14,8 +14,8 @@ pub const TOTAL_RANGE_BITS: usize = BITS_PER_VAL * 3; // 29 * 3 = 87 bits
 pub const WORMHOLE_AIR_WIDTH: usize = WORMHOLE_AIR_BASE_COLS + TOTAL_RANGE_BITS; // 11 + 87 = 98 columns
 
 pub const MULTI_SLOT_BASE_COLS: usize = 8;
-pub const MULTI_SLOT_RANGE_BITS: usize = BITS_PER_VAL * 2; // 29 in + 29 out = 58 bits
-pub const MULTI_SLOT_AIR_WIDTH: usize = MULTI_SLOT_BASE_COLS + MULTI_SLOT_RANGE_BITS; // 8 + 58 = 66 columns
+pub const MULTI_SLOT_RANGE_BITS: usize = BITS_PER_VAL * 3; // 29 in + 29 out + 29 fee = 87 bits
+pub const MULTI_SLOT_AIR_WIDTH: usize = MULTI_SLOT_BASE_COLS + MULTI_SLOT_RANGE_BITS; // 8 + 87 = 95 columns
 
 /// Reconstructs a field expression from an array of boolean bit variables.
 pub fn reconstruct_bits<AB: AirBuilder>(bits: &[AB::Var]) -> AB::Expr {
@@ -134,12 +134,13 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
                     .assert_eq(*value, AB::Expr::ZERO);
             }
         }
-        // A final marker is meaningful only on an active slot.
-        builder.when(is_final).assert_eq(is_active, AB::Expr::ONE);
-        // The accumulator starts at zero; no prover-chosen offset is allowed.
+        // The first row must start the transaction; inactive padding is a
+        // suffix and can never be followed by another active slot.
+        builder.when_first_row().assert_eq(is_active, AB::Expr::ONE);
         builder.when_first_row().assert_eq(acc, AB::Expr::ZERO);
+        builder.when(is_final).assert_eq(is_active, AB::Expr::ONE);
 
-        // 2. Range decomposition: 58 boolean bits (29 in + 29 out)
+        // 2. Range decomposition: 87 boolean bits (29 in + 29 out + 29 fee).
         let bit_cols = &local[MULTI_SLOT_BASE_COLS..MULTI_SLOT_AIR_WIDTH];
         for &bit in bit_cols {
             builder.assert_bool(bit);
@@ -154,6 +155,11 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         let recon_out_hi = reconstruct_bits::<AB>(&bit_cols[44..58]);
         let recon_out = recon_out_lo + recon_out_hi * AB::Expr::from_u32(1 << 15);
         builder.assert_eq(out_val, recon_out);
+
+        let recon_fee_lo = reconstruct_bits::<AB>(&bit_cols[58..73]);
+        let recon_fee_hi = reconstruct_bits::<AB>(&bit_cols[73..87]);
+        let recon_fee = recon_fee_lo + recon_fee_hi * AB::Expr::from_u32(1 << 15);
+        builder.assert_eq(fee, recon_fee);
 
         // 3. Dummy slot value checks: Dummy slots MUST have 0 value
         builder.when(in_is_dummy).assert_eq(in_val, AB::Expr::ZERO);
@@ -173,6 +179,13 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
             .when(is_active)
             .when(is_final)
             .assert_eq(next[4], AB::Expr::ZERO);
+        builder
+            .when_transition()
+            .when(AB::Expr::ONE - is_active.into())
+            .assert_eq(next[4], AB::Expr::ZERO);
+
+        // The final active row must be the last row of the trace.
+        builder.when_last_row().when(is_active).assert_eq(is_final, AB::Expr::ONE);
 
         // Fee is a transaction-wide public witness value, not a per-row knob.
         builder
