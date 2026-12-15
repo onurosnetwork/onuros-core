@@ -25,40 +25,10 @@ impl<F> BaseAir<F> for RecursiveAggregationAir {
 
 impl<AB: AirBuilder> Air<AB> for RecursiveAggregationAir {
     fn eval(&self, builder: &mut AB) {
-        let main = builder.main();
-        let local = main.current_slice();
-
-        // Limbs layout:
-        // 0..8:   child 1 initial root
-        // 8..16:  child 1 final root
-        // 16..24: child 2 initial root
-        // 24..32: child 2 final root
-        // 32:     is_active (boolean)
-        // 33:     is_valid (boolean)
-        // 34:     ood_quotient (must be 0)
-        // 35:     continuity_acc (accumulator)
-
-        let is_active = local[32];
-        let is_valid = local[33];
-        let ood_quotient = local[34];
-
-        builder.assert_bool(is_active);
-        builder.assert_bool(is_valid);
-
-        // 1. In-circuit OOD quotient check: OOD evaluation must equal 0
-        builder.when(is_active).assert_eq(ood_quotient, AB::Expr::ZERO);
-
-        // 2. Proof validity check: validity flag must be 1
-        builder.when(is_active).assert_eq(is_valid, AB::Expr::ONE);
-
-        // 3. State Continuity: For each 32-bit limb k, child1_final_root[k] == child2_initial_root[k]
-        for k in 0..ROOTS_LIMBS {
-            let child1_final_limb = local[8 + k];
-            let child2_init_limb = local[16 + k];
-            builder
-                .when(is_active)
-                .assert_eq(child1_final_limb, child2_init_limb);
-        }
+        // This circuit only checked caller-supplied flags and state-root equality;
+        // it never verified child STARK proofs. Keep it unsatisfiable until real
+        // child-proof verification is implemented in-circuit.
+        builder.assert_eq(AB::Expr::ZERO, AB::Expr::ONE);
     }
 }
 
