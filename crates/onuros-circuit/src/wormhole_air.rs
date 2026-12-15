@@ -21,7 +21,7 @@ pub const MULTI_SLOT_STATEMENT_START: usize = MULTI_SLOT_BASE_COLS + MULTI_SLOT_
 pub const MULTI_SLOT_STATEMENT_BITS_START: usize =
     MULTI_SLOT_STATEMENT_START + MULTI_SLOT_STATEMENT_LIMBS;
 pub const MULTI_SLOT_AIR_WIDTH: usize =
-    MULTI_SLOT_STATEMENT_BITS_START + MULTI_SLOT_STATEMENT_BITS; // 1191 columns
+    MULTI_SLOT_STATEMENT_BITS_START + MULTI_SLOT_STATEMENT_BITS; // 3928 columns
 
 /// Reconstructs a field expression from an array of boolean bit variables.
 pub fn reconstruct_bits<AB: AirBuilder>(bits: &[AB::Var]) -> AB::Expr {
@@ -109,7 +109,7 @@ impl<F> BaseAir<F> for MultiSlotTransitionAir {
         MULTI_SLOT_AIR_WIDTH
     }
 
-    /// Canonical 61-limb Wormhole public statement (version, domain, hashes, fee, flags).
+    /// Fixed-shape 222-limb tiered statement (version, domain, tier, anchor, slots, fee, flags).
     fn num_public_values(&self) -> usize {
         MULTI_SLOT_STATEMENT_LIMBS
     }
