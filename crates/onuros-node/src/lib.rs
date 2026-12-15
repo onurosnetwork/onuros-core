@@ -2,6 +2,7 @@
 
 pub mod aggregator;
 pub mod block;
+pub mod consensus;
 pub mod daa;
 pub mod fork_choice;
 pub mod genesis;
@@ -13,6 +14,7 @@ pub mod p2p;
 
 pub use aggregator::BlockAggregator;
 pub use block::{Block, BlockHeader};
+pub use consensus::{BlockProofVerifier, ValidatedBlock};
 pub use daa::*;
 pub use fork_choice::ForkChoiceSelector;
 pub use genesis::*;
