@@ -15,7 +15,7 @@ pub const WORMHOLE_AIR_WIDTH: usize = WORMHOLE_AIR_BASE_COLS + TOTAL_RANGE_BITS;
 
 pub const MULTI_SLOT_BASE_COLS: usize = 9;
 pub const MULTI_SLOT_RANGE_BITS: usize = BITS_PER_VAL * 5; // input, output, fee, cumulative input, cumulative output
-pub const MULTI_SLOT_STATEMENT_LIMBS: usize = crate::statement::PUBLIC_STATEMENT_LIMBS;
+pub const MULTI_SLOT_STATEMENT_LIMBS: usize = crate::statement::TIERED_PUBLIC_STATEMENT_LIMBS;
 pub const MULTI_SLOT_STATEMENT_BITS: usize = MULTI_SLOT_STATEMENT_LIMBS * 16;
 pub const MULTI_SLOT_STATEMENT_START: usize = MULTI_SLOT_BASE_COLS + MULTI_SLOT_RANGE_BITS;
 pub const MULTI_SLOT_STATEMENT_BITS_START: usize =
@@ -130,7 +130,8 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         let is_final = local[6];
         let in_is_dummy = local[7];
         let out_is_dummy = local[8];
-        let public_values = builder.public_values();
+        let public_values: [AB::PublicVar; MULTI_SLOT_STATEMENT_LIMBS] =
+            core::array::from_fn(|i| builder.public_values()[i]);
 
         // 1. Boolean flags and canonical inactive rows.
         builder.assert_bool(is_active);
@@ -198,20 +199,27 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
             builder.when(is_active).assert_eq(limb, public_value);
         }
 
-        // ABI layout: version [0], domain [1..5], anchor [5..21],
-        // nullifier [21..37], output commitment [37..53], fee [53..57],
-        // flags [57..61]. The circuit's supported fee is 29-bit.
+        // Tiered ABI layout: version [0], domain [1..5], tier [5],
+        // anchor [6..22], 4 nullifiers [22..86], 8 commitments [86..214],
+        // fee [214..218], flags [218..222]. The circuit fee is 29-bit.
         builder.when(is_active).assert_eq(public_values[0], AB::Expr::ONE);
         builder.when(is_active).assert_eq(public_values[1], AB::Expr::from_u32(0x4E4F));
         builder.when(is_active).assert_eq(public_values[2], AB::Expr::from_u32(0x5352));
         builder.when(is_active).assert_eq(public_values[3], AB::Expr::from_u32(0x5250));
         builder.when(is_active).assert_eq(public_values[4], AB::Expr::from_u32(0x464F));
-        builder.when(is_active).assert_eq(public_values[55], AB::Expr::ZERO);
-        builder.when(is_active).assert_eq(public_values[56], AB::Expr::ZERO);
-        for bit in 13..16 {
-            builder.when(is_active).assert_eq(statement_bits[54 * 16 + bit], AB::Expr::ZERO);
+        let tier = public_values[5].into();
+        builder.when(is_active).assert_zero((tier - AB::Expr::ONE) * (tier - AB::Expr::from_u32(2)));
+        let standard_tier = AB::Expr::from_u32(2) - tier;
+        for index in (54..86).chain(118..214) {
+            builder.when(is_active).when(standard_tier.clone())
+                .assert_eq(public_values[index], AB::Expr::ZERO);
         }
-        let public_fee = public_values[53].into() + public_values[54].into() * AB::Expr::from_u32(1 << 16);
+        builder.when(is_active).assert_eq(public_values[216], AB::Expr::ZERO);
+        builder.when(is_active).assert_eq(public_values[217], AB::Expr::ZERO);
+        for bit in 13..16 {
+            builder.when(is_active).assert_eq(statement_bits[215 * 16 + bit], AB::Expr::ZERO);
+        }
+        let public_fee = public_values[214].into() + public_values[215].into() * AB::Expr::from_u32(1 << 16);
 
         // 4. Dummy slot value checks: Dummy slots MUST have 0 value
         builder.when(in_is_dummy).assert_eq(in_val, AB::Expr::ZERO);
