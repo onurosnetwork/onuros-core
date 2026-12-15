@@ -102,6 +102,11 @@ impl<F> BaseAir<F> for MultiSlotTransitionAir {
     fn width(&self) -> usize {
         MULTI_SLOT_AIR_WIDTH
     }
+
+    /// The fee is a public statement value, not a prover-selected witness value.
+    fn num_public_values(&self) -> usize {
+        1
+    }
 }
 
 impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
@@ -119,6 +124,7 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         let is_final = local[6];
         let in_is_dummy = local[7];
         let out_is_dummy = local[8];
+        let public_fee = builder.public_values()[0];
 
         // 1. Boolean flags and canonical inactive rows.
         builder.assert_bool(is_active);
@@ -199,7 +205,9 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         // The final active row must be the last row of the trace.
         builder.when_last_row().when(is_active).assert_eq(is_final, AB::Expr::ONE);
 
-        // Fee is a transaction-wide public witness value, not a per-row knob.
+        // Fee is bound to the verifier-supplied public value, and remains
+        // identical across every active row.
+        builder.when(is_active).assert_eq(fee, public_fee);
         builder
             .when_transition()
             .when(is_active)
