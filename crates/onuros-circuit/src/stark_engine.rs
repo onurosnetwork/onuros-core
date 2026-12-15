@@ -10,7 +10,7 @@ pub use crate::wormhole_air::{
     MultiSlotTransitionAir, WormholeTransitionAir, MULTI_SLOT_AIR_WIDTH,
     MULTI_SLOT_STATEMENT_BITS, MULTI_SLOT_STATEMENT_LIMBS, WORMHOLE_AIR_WIDTH,
 };
-use crate::statement::encode_public_statement;
+use crate::statement::{encode_tiered_public_statement, TIERED_PUBLIC_STATEMENT_LIMBS};
 use p3_challenger::{HashChallenger, SerializingChallenger32};
 use p3_commit::ExtensionMmcs;
 use p3_dft::Radix2DitParallel;
@@ -151,8 +151,8 @@ pub fn generate_multi_slot_trace(
     let mut input_total = 0u64;
     let mut output_total = 0u64;
     let fee_val = Val::new(tx.public_inputs.fee as u32);
-    let public_statement = encode_public_statement(&tx.public_inputs);
-    if public_statement.len() != MULTI_SLOT_STATEMENT_LIMBS {
+    let public_statement = encode_tiered_public_statement(&tx.public_inputs).map_err(str::to_string)?;
+    if public_statement.len() != TIERED_PUBLIC_STATEMENT_LIMBS || public_statement.len() != MULTI_SLOT_STATEMENT_LIMBS {
         return Err("canonical public statement has an unexpected width".to_string());
     }
     let mut public_statement_bits = Vec::with_capacity(MULTI_SLOT_STATEMENT_BITS);
@@ -474,7 +474,7 @@ mod tests {
         let config = create_stark_config(2, 16);
         let air = MultiSlotTransitionAir;
         let trace = generate_multi_slot_trace(&tx, 8).expect("valid tiered transaction values");
-        let public_statement = encode_public_statement(&tx.public_inputs);
+        let public_statement = encode_tiered_public_statement(&tx.public_inputs).expect("valid tiered public statement");
         assert_eq!(public_statement.len(), MULTI_SLOT_STATEMENT_LIMBS);
 
         let proof = prove(&config, &air, trace.clone(), &public_statement).expect("multi slot prove");
@@ -483,11 +483,12 @@ mod tests {
         for (index, label) in [
             (0usize, "version"),
             (1usize, "domain"),
-            (5usize, "anchor"),
-            (21usize, "nullifier"),
-            (37usize, "output commitment"),
-            (53usize, "fee"),
-            (57usize, "flags"),
+            (5usize, "tier"),
+            (6usize, "anchor"),
+            (22usize, "nullifier"),
+            (86usize, "output commitment"),
+            (214usize, "fee"),
+            (218usize, "flags"),
         ] {
             let mut substituted = public_statement.clone();
             substituted[index] += Val::new(1);
