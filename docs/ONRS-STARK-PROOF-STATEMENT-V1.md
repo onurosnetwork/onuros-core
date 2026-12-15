@@ -68,6 +68,8 @@ A production transaction AIR must constrain all of the following, not merely che
 
 Current note commitments, nullifiers, and Merkle nodes use BLAKE3. The current KoalaBear AIR does not implement BLAKE3. A production circuit must either implement and test BLAKE3 constraints (including byte/word decomposition and exact padding) or migrate the protocol to a specified algebraic hash with a versioned commitment/tree migration. Silently substituting a different hash inside the circuit is forbidden.
 
+Plonky3 0.8.0 publishes a `p3-blake3-air` permutation AIR, so the first implementation path should preserve the protocol's BLAKE3 hashes and integrate that AIR. However, its exposed trace generator currently constructs zero-flag permutation rows; it is not a ready-made gadget for the protocol's domain-separated, multi-block BLAKE3 hash. Onuros will need a custom, audited trace builder that handles CHUNK_START, CHUNK_END, ROOT/PARENT flags, counters, block lengths, padding, and the exact BLAKE3 tree shape. The upstream AIR must be pinned to the exact 0.8.0 release and tested against native BLAKE3 test vectors before use.
+
 ### Authorization
 
 The current transaction object carries a MAYO signature and a MAYO public key, but the partial `MayoEvaluationAir` only checks selected quadratic-form arithmetic. It is not MAYO verification. The design must choose and prove one complete authorization relation: full MAYO verification in-circuit, or a privacy-preserving spend-key construction with a cryptographic derivation from the note owner. Host-side signature verification alone does not prove shielded ownership to a light client.
