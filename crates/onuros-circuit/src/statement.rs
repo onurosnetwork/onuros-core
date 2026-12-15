@@ -38,9 +38,73 @@ pub fn encode_public_statement(inputs: &WormholePublicInputs) -> Vec<KoalaBear> 
     out
 }
 
+
+/// Decodes the canonical public-statement ABI and rejects non-canonical limbs,
+/// unknown versions, wrong domains, and incorrect widths.
+pub fn decode_public_statement(
+    values: &[KoalaBear],
+) -> Result<WormholePublicInputs, &'static str> {
+    if values.len() != PUBLIC_STATEMENT_LIMBS {
+        return Err("invalid public statement width");
+    }
+    if values[0].as_canonical_u32() != STATEMENT_VERSION {
+        return Err("unsupported public statement version");
+    }
+    for (index, expected) in STATEMENT_DOMAIN_WORDS.iter().enumerate() {
+        if values[1 + index].as_canonical_u32() != *expected as u32 {
+            return Err("invalid public statement domain");
+        }
+    }
+
+    let mut cursor = 1 + STATEMENT_DOMAIN_WORDS.len();
+    let mut read_hash = || -> Result<[u8; 32], &'static str> {
+        let mut bytes = [0u8; 32];
+        for pair in bytes.chunks_exact_mut(2) {
+            let limb = values[cursor].as_canonical_u32();
+            cursor += 1;
+            if limb > u16::MAX as u32 {
+                return Err("public statement limb exceeds u16");
+            }
+            pair.copy_from_slice(&(limb as u16).to_le_bytes());
+        }
+        Ok(bytes)
+    };
+
+    let anchor = read_hash()?;
+    let nullifier = read_hash()?;
+    let output_commitment = read_hash()?;
+
+    let mut read_u64 = || -> Result<u64, &'static str> {
+        let mut bytes = [0u8; 8];
+        for pair in bytes.chunks_exact_mut(2) {
+            let limb = values[cursor].as_canonical_u32();
+            cursor += 1;
+            if limb > u16::MAX as u32 {
+                return Err("public statement limb exceeds u16");
+            }
+            pair.copy_from_slice(&(limb as u16).to_le_bytes());
+        }
+        Ok(u64::from_le_bytes(bytes))
+    };
+
+    let fee = read_u64()?;
+    let flags = read_u64()?;
+    if cursor != values.len() {
+        return Err("public statement decoder did not consume all limbs");
+    }
+
+    Ok(WormholePublicInputs {
+        anchor,
+        nullifier,
+        output_commitment,
+        fee,
+        flags,
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::*;\n\n    #[test]\n    fn public_statement_round_trips_exact_protocol_inputs() {\n        let inputs = WormholePublicInputs {\n            anchor: core::array::from_fn(|i| (i * 7) as u8),\n            nullifier: [0xA5; 32],\n            output_commitment: [0x5A; 32],\n            fee: u64::MAX - 17,\n            flags: 0xFEDC_BA98_7654_3210,\n        };\n        let encoded = encode_public_statement(&inputs);\n        assert_eq!(decode_public_statement(&encoded), Ok(inputs));\n    }\n\n    #[test]\n    fn decoder_rejects_wrong_width_version_domain_and_non_u16_limbs() {\n        let inputs = WormholePublicInputs { anchor: [1; 32], nullifier: [2; 32], output_commitment: [3; 32], fee: 4, flags: 5 };\n        let encoded = encode_public_statement(&inputs);\n\n        assert!(decode_public_statement(&encoded[..encoded.len() - 1]).is_err());\n\n        let mut wrong_version = encoded.clone();\n        wrong_version[0] = KoalaBear::new(STATEMENT_VERSION + 1);\n        assert!(decode_public_statement(&wrong_version).is_err());\n\n        let mut wrong_domain = encoded.clone();\n        wrong_domain[1] = KoalaBear::new(0);\n        assert!(decode_public_statement(&wrong_domain).is_err());\n\n        let mut oversized_limb = encoded;\n        oversized_limb[1 + STATEMENT_DOMAIN_WORDS.len()] = KoalaBear::new(65_536);\n        assert!(decode_public_statement(&oversized_limb).is_err());\n    }
 
     #[test]
     fn statement_encoding_is_fixed_width_and_injective_over_bytes() {
