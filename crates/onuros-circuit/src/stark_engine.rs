@@ -163,6 +163,7 @@ pub fn generate_multi_slot_trace(
 
         let (_in_lo, _in_hi, in_bits) = decompose_29bit(in_val_raw);
         let (_out_lo, _out_hi, out_bits) = decompose_29bit(out_val_raw);
+        let (_fee_lo, _fee_hi, fee_bits) = decompose_29bit(tx.public_inputs.fee);
 
         let in_val = Val::new(in_val_raw as u32);
         let out_val = Val::new(out_val_raw as u32);
@@ -184,9 +185,10 @@ pub fn generate_multi_slot_trace(
             out_is_dummy,
         ]);
 
-        // 58 Range bits (29 in + 29 out)
+        // 87 Range bits (29 in + 29 out + 29 fee)
         values.extend_from_slice(&in_bits);
         values.extend_from_slice(&out_bits);
+        values.extend_from_slice(&fee_bits);
 
         acc = acc + in_val - out_val;
     }
