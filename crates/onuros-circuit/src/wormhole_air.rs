@@ -15,7 +15,7 @@ pub const WORMHOLE_AIR_WIDTH: usize = WORMHOLE_AIR_BASE_COLS + TOTAL_RANGE_BITS;
 
 pub const MULTI_SLOT_BASE_COLS: usize = 9;
 pub const MULTI_SLOT_RANGE_BITS: usize = BITS_PER_VAL * 5; // input, output, fee, cumulative input, cumulative output
-pub const MULTI_SLOT_STATEMENT_LIMBS: usize = 61;
+pub const MULTI_SLOT_STATEMENT_LIMBS: usize = crate::statement::PUBLIC_STATEMENT_LIMBS;
 pub const MULTI_SLOT_STATEMENT_BITS: usize = MULTI_SLOT_STATEMENT_LIMBS * 16;
 pub const MULTI_SLOT_STATEMENT_START: usize = MULTI_SLOT_BASE_COLS + MULTI_SLOT_RANGE_BITS;
 pub const MULTI_SLOT_STATEMENT_BITS_START: usize =
