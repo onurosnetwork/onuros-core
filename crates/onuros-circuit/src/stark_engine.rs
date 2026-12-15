@@ -446,8 +446,32 @@ mod tests {
         let air = MultiSlotTransitionAir;
         let trace = generate_multi_slot_trace(&tx, 8).expect("valid tiered transaction values");
 
-        let proof = prove(&config, &air, trace, &[]).expect("multi slot prove");
+        let proof = prove(&config, &air, trace.clone(), &[]).expect("multi slot prove");
         assert!(verify(&config, &air, &proof, &[]).is_ok());
+
+        // Adversarial witness mutations must fail at the AIR constraint layer.
+        // A 1-input/2-output transaction has two active rows followed by padding.
+        let mut bad_fee_bit = trace.clone();
+        let fee_low_bit_column = MULTI_SLOT_AIR_WIDTH - 29;
+        bad_fee_bit.values[fee_low_bit_column] = Val::new(1);
+        assert!(
+            prove(&config, &air, bad_fee_bit, &[]).is_err(),
+            "fee bit decomposition tampering must be rejected"
+        );
+
+        let mut active_after_padding = trace.clone();
+        active_after_padding.values[2 * MULTI_SLOT_AIR_WIDTH + 4] = Val::new(1);
+        assert!(
+            prove(&config, &air, active_after_padding, &[]).is_err(),
+            "an active slot after padding must be rejected"
+        );
+
+        let mut missing_final_marker = trace.clone();
+        missing_final_marker.values[MULTI_SLOT_AIR_WIDTH + 5] = Val::new(0);
+        assert!(
+            prove(&config, &air, missing_final_marker, &[]).is_err(),
+            "a trace without a final-slot marker must be rejected"
+        );
     }
     #[test]
     fn transition_trace_rejects_out_of_range_note_value() {
