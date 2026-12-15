@@ -1,16 +1,11 @@
 //! Circuit Wiring & STARK Proof Verification Interface
 
-use p3_koala_bear::KoalaBear;
-use onuros_circuit::field_adapter::gf16_to_koala;
-use onuros_circuit::mayo_air::MayoEvaluationAir;
-use onuros_circuit::wormhole_air::WormholeTransitionAir;
 use onuros_node::Block;
 use onuros_protocol::WormholeTransaction;
 
 pub const AGGREGATE_PROOF_MAGIC: &[u8] = b"ONRS_PLONKY3_KOALABEAR_AGGREGATE_V1";
-pub const KOALABEAR_MODULUS: u64 = 2_130_706_433; // 2^31 - 2^24 + 1
 
-/// Engine that connects transactions to Plonky3 AIR constraints and verifies aggregate proofs.
+/// Host-side transaction preflight. This module does not currently implement a sound aggregate STARK prover or verifier.
 pub struct CircuitProver;
 
 impl CircuitProver {
@@ -21,14 +16,11 @@ impl CircuitProver {
         Self::validate_batch_air_constraints_with_mtp(transactions, u64::MAX)
     }
 
-    /// Validates a batch of transactions against Plonky3 AIR constraints enforcing consensus timelock MTP.
+    /// Performs semantic checks and consensus timelock checks; it does not prove them in-circuit.
     pub fn validate_batch_air_constraints_with_mtp(
         transactions: &[WormholeTransaction],
         median_time_past: u64,
     ) -> Result<(), &'static str> {
-        let _mayo_air = MayoEvaluationAir;
-        let _wormhole_air = WormholeTransitionAir;
-
         for (i, tx) in transactions.iter().enumerate() {
             // 1. Verify semantic and signature rules
             tx.verify_integrity()
@@ -38,22 +30,19 @@ impl CircuitProver {
             tx.check_timelock(median_time_past)
                 .map_err(|_| "Plonky3 AIR constraint violation: Note spent before unlock_timestamp")?;
 
-            // 3. Explicit AIR Constraint Validation: Balance conservation in KoalaBear
-            let in_val = KoalaBear::new((tx.input_note.value % KOALABEAR_MODULUS) as u32);
-            let out_val = KoalaBear::new((tx.output_note.value % KOALABEAR_MODULUS) as u32);
-            let fee_val = KoalaBear::new((tx.public_inputs.fee % KOALABEAR_MODULUS) as u32);
-
-            if in_val != out_val + fee_val {
-                return Err("AIR balance conservation violation in KoalaBear field");
+            // 3. Exact integer balance check. Do not reduce values modulo the
+            // KoalaBear field: modular equality can hide an out-of-range value.
+            const MAX_CIRCUIT_VALUE: u64 = (1 << 29) - 1;
+            if tx.input_note.value > MAX_CIRCUIT_VALUE
+                || tx.output_note.value > MAX_CIRCUIT_VALUE
+                || tx.public_inputs.fee > MAX_CIRCUIT_VALUE
+            {
+                return Err("Transaction value exceeds the 29-bit circuit range");
             }
-
-            // 4. Explicit AIR Constraint Validation: First 8 nibbles of signature in GF16
-            let sig_bytes = tx.signature.as_bytes();
-            for &byte in &sig_bytes[0..8] {
-                let low = mayo_core::GF16::new(byte & 0x0F);
-                let high = mayo_core::GF16::new((byte >> 4) & 0x0F);
-                let _k_low = gf16_to_koala(low);
-                let _k_high = gf16_to_koala(high);
+            let required_input = tx.output_note.value.checked_add(tx.public_inputs.fee)
+                .ok_or("Transaction balance arithmetic overflow")?;
+            if tx.input_note.value != required_input {
+                return Err("Transaction integer balance conservation violation");
             }
 
             // Check intra-batch indexing
@@ -85,8 +74,6 @@ impl CircuitProver {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mayo_core::MayoKeyPair;
-    use onuros_protocol::{IncrementalMerkleTree, Note};
 
     #[test]
     fn aggregate_proof_generation_fails_closed() {
