@@ -748,7 +748,7 @@ mod tests {
             aggregate_proof: vec![0xCA, 0xFE],
         };
 
-        store.commit_block(&block).expect("commit block");
+        store.commit_block_inner(&block).expect("commit block");
 
         // Verify state after commit
         assert_eq!(store.get_note_count().unwrap(), 2);
@@ -799,7 +799,7 @@ mod tests {
             aggregate_proof: vec![0xBA, 0xBE],
         };
 
-        let err = store.commit_block(&hostile_block);
+        let err = store.commit_block_inner(&hostile_block);
         assert!(matches!(err, Err(StorageError::DoubleSpend(1))));
     }
 
