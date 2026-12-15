@@ -16,6 +16,67 @@ pub const U64_LIMBS: usize = 4;
 pub const PUBLIC_STATEMENT_LIMBS: usize = 1 + STATEMENT_DOMAIN_WORDS.len()
     + 3 * HASH_LIMBS + 2 * U64_LIMBS;
 
+/// Fixed-capacity public ABI for tiered M-in/N-out transactions.
+/// Layout: version, four domain words, tier, anchor, 4 nullifiers,
+/// 8 output commitments, fee, and flags. Hashes and u64 values use u16 limbs.
+pub const TIERED_MAX_INPUTS: usize = 4;
+pub const TIERED_MAX_OUTPUTS: usize = 8;
+pub const TIERED_PUBLIC_STATEMENT_LIMBS: usize =
+    1 + STATEMENT_DOMAIN_WORDS.len() + 1
+    + HASH_LIMBS * (1 + TIERED_MAX_INPUTS + TIERED_MAX_OUTPUTS)
+    + 2 * U64_LIMBS;
+
+/// Encodes the exact fixed-shape tiered statement. Rejects a tier whose
+/// nullifier/commitment counts do not match its canonical slot counts.
+pub fn encode_tiered_public_statement(
+    inputs: &onuros_protocol::TieredPublicInputs,
+) -> Result<Vec<KoalaBear>, &'static str> {
+    let (expected_inputs, expected_outputs) = match inputs.tier {
+        onuros_protocol::TransactionTier::Standard2x2 => (2, 2),
+        onuros_protocol::TransactionTier::Batch4x8 => (4, 8),
+    };
+    if inputs.nullifiers.len() != expected_inputs
+        || inputs.output_commitments.len() != expected_outputs
+    {
+        return Err("tiered public statement slot counts do not match tier");
+    }
+
+    let mut out = Vec::with_capacity(TIERED_PUBLIC_STATEMENT_LIMBS);
+    out.push(KoalaBear::new(STATEMENT_VERSION));
+    out.extend(STATEMENT_DOMAIN_WORDS.map(|word| KoalaBear::new(word as u32)));
+    out.push(KoalaBear::new(inputs.tier as u8 as u32));
+
+    let append_hash = |out: &mut Vec<KoalaBear>, bytes: &[u8; 32]| {
+        for chunk in bytes.chunks_exact(2) {
+            out.push(KoalaBear::new(u16::from_le_bytes([chunk[0], chunk[1]]) as u32));
+        }
+    };
+    append_hash(&mut out, &inputs.anchor);
+    for nullifier in &inputs.nullifiers {
+        append_hash(&mut out, nullifier);
+    }
+    for commitment in &inputs.output_commitments {
+        append_hash(&mut out, commitment);
+    }
+    for word in inputs.fee.to_le_bytes().chunks_exact(2) {
+        out.push(KoalaBear::new(u16::from_le_bytes([word[0], word[1]]) as u32));
+    }
+    for word in inputs.flags.to_le_bytes().chunks_exact(2) {
+        out.push(KoalaBear::new(u16::from_le_bytes([word[0], word[1]]) as u32));
+    }
+
+    // Fixed-capacity ABI uses zero-filled slots for the smaller 2x2 tier.
+    if inputs.tier == onuros_protocol::TransactionTier::Standard2x2 {
+        let real_hash_limbs = HASH_LIMBS * (1 + expected_inputs + expected_outputs);
+        let hash_region_start = 1 + STATEMENT_DOMAIN_WORDS.len() + 1;
+        let hash_region_end = hash_region_start + HASH_LIMBS * (1 + TIERED_MAX_INPUTS + TIERED_MAX_OUTPUTS);
+        let actual_hash_end = hash_region_start + real_hash_limbs;
+        out.splice(actual_hash_end..actual_hash_end, core::iter::repeat(KoalaBear::new(0)).take(hash_region_end - actual_hash_end));
+    }
+    debug_assert_eq!(out.len(), TIERED_PUBLIC_STATEMENT_LIMBS);
+    Ok(out)
+}
+
 /// Encodes the exact 112-byte protocol statement into canonical KoalaBear
 /// public values: version, domain tag, anchor, nullifier, output commitment,
 /// fee, and flags. No modular reduction or truncation is performed.
