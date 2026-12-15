@@ -28,3 +28,6 @@ mod tests {
         assert_eq!(one + zero, one);
     }
 }
+
+#[cfg(test)]
+mod blake3_vectors;
