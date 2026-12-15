@@ -6,8 +6,10 @@
 pub use crate::mayo_air::{MayoEvaluationAir, MAYO_AIR_WIDTH};
 pub use crate::recursive_air::{RecursiveAggregationAir, RECURSIVE_AIR_WIDTH, ROOTS_LIMBS};
 pub use crate::wormhole_air::{
-    MultiSlotTransitionAir, WormholeTransitionAir, MULTI_SLOT_AIR_WIDTH, WORMHOLE_AIR_WIDTH,
+    MultiSlotTransitionAir, WormholeTransitionAir, MULTI_SLOT_AIR_WIDTH,
+    MULTI_SLOT_STATEMENT_BITS, MULTI_SLOT_STATEMENT_LIMBS, WORMHOLE_AIR_WIDTH,
 };
+use crate::statement::encode_public_statement;
 use p3_challenger::{HashChallenger, SerializingChallenger32};
 use p3_commit::ExtensionMmcs;
 use p3_dft::Radix2DitParallel;
@@ -148,6 +150,20 @@ pub fn generate_multi_slot_trace(
     let mut input_total = 0u64;
     let mut output_total = 0u64;
     let fee_val = Val::new(tx.public_inputs.fee as u32);
+    let public_statement = encode_public_statement(&tx.public_inputs);
+    if public_statement.len() != MULTI_SLOT_STATEMENT_LIMBS {
+        return Err("canonical public statement has an unexpected width".to_string());
+    }
+    let mut public_statement_bits = Vec::with_capacity(MULTI_SLOT_STATEMENT_BITS);
+    for limb in &public_statement {
+        let value = limb.as_canonical_u32();
+        if value > u16::MAX as u32 {
+            return Err("public statement limb is not a canonical u16".to_string());
+        }
+        for bit in 0..16 {
+            public_statement_bits.push(Val::new((value >> bit) & 1));
+        }
+    }
 
     for k in 0..slots_count {
         let (in_val_raw, in_dummy) = if k < tx.input_slots.len() {
@@ -201,6 +217,8 @@ pub fn generate_multi_slot_trace(
         values.extend_from_slice(&fee_bits);
         values.extend_from_slice(&input_total_bits);
         values.extend_from_slice(&output_total_bits);
+        values.extend_from_slice(&public_statement);
+        values.extend_from_slice(&public_statement_bits);
     }
 
     while values.len() < rows * MULTI_SLOT_AIR_WIDTH {
