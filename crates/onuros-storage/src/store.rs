@@ -5,7 +5,7 @@ use crate::schema::*;
 use crate::state_tree::PersistentMerkleTree;
 use crate::undo::BlockUndo;
 use redb::{Database, ReadableDatabase, ReadableTable};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use thiserror::Error;
@@ -97,15 +97,23 @@ impl WormholeStore {
         })
     }
 
-    /// Atomically commits a new canonical block and updates all state indices in a single ACID transaction.
-    pub fn commit_block(&self, block: &Block) -> Result<(), StorageError> {
-        // SECURITY: consensus validation is not yet implemented end-to-end.
-        // Do not persist any block until a canonical validated-block API exists.
-        let _ = block;
-        return Err(StorageError::InconsistentState(
-            "block commits are disabled until canonical consensus validation is implemented",
-        ));
+    /// Legacy raw block writes are permanently fail-closed.
+    pub fn commit_block(&self, _block: &Block) -> Result<(), StorageError> {
+        Err(StorageError::InconsistentState(
+            "raw block commits are disabled; a consensus-validated block is required",
+        ))
+    }
 
+    /// Commits only a block whose private validated wrapper was issued by the
+    /// sealed consensus validation boundary in onuros-node.
+    pub fn commit_validated_block(
+        &self,
+        validated: &onuros_node::ValidatedBlock,
+    ) -> Result<(), StorageError> {
+        self.commit_block_inner(validated.block())
+    }
+
+    fn commit_block_inner(&self, block: &Block) -> Result<(), StorageError> {
         let write_tx = self.db.begin_write()?;
         {
             let mut blocks_tab = write_tx.open_table(BLOCKS_TABLE)?;
@@ -157,7 +165,11 @@ impl WormholeStore {
 
             // 2. Verify no nullifiers were already spent (double-spend protection)
             let mut spent_nullifiers = Vec::with_capacity(block.public_inputs.len());
+            let mut block_nullifiers = HashSet::with_capacity(block.public_inputs.len());
             for pi in &block.public_inputs {
+                if !block_nullifiers.insert(pi.nullifier) {
+                    return Err(StorageError::InconsistentState("duplicate nullifier within block"));
+                }
                 if let Some(entry) = nullifiers_tab.get(&pi.nullifier)? {
                     return Err(StorageError::DoubleSpend(entry.value()));
                 }
