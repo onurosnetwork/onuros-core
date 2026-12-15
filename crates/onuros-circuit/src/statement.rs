@@ -6,6 +6,7 @@
 //! make the current partial AIR a complete transaction-validity proof.
 
 use onuros_protocol::WormholePublicInputs;
+use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_koala_bear::KoalaBear;
 
 pub const STATEMENT_VERSION: u32 = 1;
