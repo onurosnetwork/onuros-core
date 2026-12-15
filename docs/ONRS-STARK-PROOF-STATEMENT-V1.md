@@ -25,7 +25,7 @@ The existing 112-byte encoding is retained for compatibility:
 The circuit ABI encodes these bytes into KoalaBear public values without modular reduction:
 
 1. statement version (one field element, value 1);
-2. four fixed domain words `ONRS-PROF`;
+2. four fixed domain words encoding `ONRSPROF`;
 3. anchor, nullifier, output commitment (16 little-endian u16 limbs each);
 4. fee and flags (four little-endian u16 limbs each).
 
