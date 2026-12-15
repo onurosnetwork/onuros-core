@@ -7,7 +7,7 @@ license = "MIT OR Apache-2.0"
 description = "High-performance MAYO-3 cryptographic engine (NIST Level 3 PQ Multivariate Quadratic Signature)"
 
 [dependencies]
-pq-mayo = { version = "0.6.0", default-features = false }
+pq-mayo = { version = "=0.6.0", default-features = false }
 zeroize = { version = "1.8", default-features = false, features = ["derive"] }
 blake3 = { version = "1.5", default-features = false }
 rand = { version = "0.10", default-features = false }
