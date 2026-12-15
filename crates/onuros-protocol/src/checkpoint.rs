@@ -1,13 +1,11 @@
-//! Recursive Checkpoint Proofs for Verifiable Light-Client Sync
+//! Checkpoint metadata for light-client sync; cryptographic verification is currently disabled.
 
 use serde::{Deserialize, Serialize};
 
 pub const CHECKPOINT_PROOF_MAGIC: &[u8] = b"ONRS_RECURSIVE_KOALABEAR_CHECKPOINT_V1";
 
-/// A recursive STARK proof attesting to valid state transitions across a range of blocks.
-///
-/// Light clients verify this single proof to fast-sync from genesis up to `end_height`
-/// without downloading or replaying intermediate blocks.
+/// Metadata for a proposed checkpoint statement. This type does not contain a
+/// verified proof until a sound recursive STARK verifier is implemented.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CheckpointProof {
     pub start_height: u64,
