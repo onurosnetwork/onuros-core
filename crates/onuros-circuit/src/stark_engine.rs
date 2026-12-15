@@ -145,7 +145,8 @@ pub fn generate_multi_slot_trace(
     let slots_count = tx.input_slots.len().max(tx.output_slots.len());
     let rows = min_rows.max(slots_count.next_power_of_two().max(8));
     let mut values = Vec::with_capacity(rows * MULTI_SLOT_AIR_WIDTH);
-    let mut acc = Val::new(0);
+    let mut input_total = 0u64;
+    let mut output_total = 0u64;
     let fee_val = Val::new(tx.public_inputs.fee as u32);
 
     for k in 0..slots_count {
@@ -165,6 +166,14 @@ pub fn generate_multi_slot_trace(
         let (_out_lo, _out_hi, out_bits) = decompose_29bit(out_val_raw);
         let (_fee_lo, _fee_hi, fee_bits) = decompose_29bit(tx.public_inputs.fee);
 
+        input_total = input_total.checked_add(in_val_raw).ok_or("multi-slot input total overflow")?;
+        output_total = output_total.checked_add(out_val_raw).ok_or("multi-slot output total overflow")?;
+        if input_total > MAX_SAFE_NOTE_VALUE || output_total > MAX_SAFE_NOTE_VALUE {
+            return Err("multi-slot cumulative input/output total exceeds the 29-bit circuit limit".to_string());
+        }
+        let (_input_total_lo, _input_total_hi, input_total_bits) = decompose_29bit(input_total);
+        let (_output_total_lo, _output_total_hi, output_total_bits) = decompose_29bit(output_total);
+
         let in_val = Val::new(in_val_raw as u32);
         let out_val = Val::new(out_val_raw as u32);
 
@@ -173,24 +182,25 @@ pub fn generate_multi_slot_trace(
         let in_is_dummy = if in_dummy { Val::new(1) } else { Val::new(0) };
         let out_is_dummy = if out_dummy { Val::new(1) } else { Val::new(0) };
 
-        // 8 Base cols
+        // 9 Base cols: values, cumulative totals, and slot flags.
         values.extend_from_slice(&[
             in_val,
             out_val,
             fee_val,
-            acc,
+            Val::new(input_total as u32),
+            Val::new(output_total as u32),
             is_active,
             is_final,
             in_is_dummy,
             out_is_dummy,
         ]);
 
-        // 87 Range bits (29 in + 29 out + 29 fee)
+        // 145 Range bits: in, out, fee, cumulative input, cumulative output.
         values.extend_from_slice(&in_bits);
         values.extend_from_slice(&out_bits);
         values.extend_from_slice(&fee_bits);
-
-        acc = acc + in_val - out_val;
+        values.extend_from_slice(&input_total_bits);
+        values.extend_from_slice(&output_total_bits);
     }
 
     while values.len() < rows * MULTI_SLOT_AIR_WIDTH {
@@ -452,7 +462,7 @@ mod tests {
         // Adversarial witness mutations must fail at the AIR constraint layer.
         // A 1-input/2-output transaction has two active rows followed by padding.
         let mut bad_fee_bit = trace.clone();
-        let fee_low_bit_column = MULTI_SLOT_AIR_WIDTH - 29;
+        let fee_low_bit_column = 9 + 58;
         bad_fee_bit.values[fee_low_bit_column] = Val::new(1);
         assert!(
             prove(&config, &air, bad_fee_bit, &[]).is_err(),
@@ -460,14 +470,14 @@ mod tests {
         );
 
         let mut active_after_padding = trace.clone();
-        active_after_padding.values[2 * MULTI_SLOT_AIR_WIDTH + 4] = Val::new(1);
+        active_after_padding.values[2 * MULTI_SLOT_AIR_WIDTH + 5] = Val::new(1);
         assert!(
             prove(&config, &air, active_after_padding, &[]).is_err(),
             "an active slot after padding must be rejected"
         );
 
         let mut missing_final_marker = trace.clone();
-        missing_final_marker.values[MULTI_SLOT_AIR_WIDTH + 5] = Val::new(0);
+        missing_final_marker.values[MULTI_SLOT_AIR_WIDTH + 6] = Val::new(0);
         assert!(
             prove(&config, &air, missing_final_marker, &[]).is_err(),
             "a trace without a final-slot marker must be rejected"
