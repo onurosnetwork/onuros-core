@@ -1,7 +1,8 @@
 //! Experimental Plonky3 subcircuit runner over KoalaBear.
 //!
-//! The included AIRs are not a complete transaction-validity proof. In particular,
-//! the current proving helper does not bind the witness trace to Wormhole public inputs.
+//! The included AIRs are not a complete transaction-validity proof. The experimental
+//! multi-slot AIR binds all 61 canonical public-statement limbs, but does not yet
+//! prove note membership, ownership authorization, nullifier derivation, or state updates.
 
 pub use crate::mayo_air::{MayoEvaluationAir, MAYO_AIR_WIDTH};
 pub use crate::recursive_air::{RecursiveAggregationAir, RECURSIVE_AIR_WIDTH, ROOTS_LIMBS};
