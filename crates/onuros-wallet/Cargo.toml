@@ -26,6 +26,7 @@ serde_json = "1.0"
 hex = { version = "0.4", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
+onuros-storage = { path = "../onuros-storage", features = ["test-utils"] }
 tempfile = "3.10"
 rand = "0.10"
 
