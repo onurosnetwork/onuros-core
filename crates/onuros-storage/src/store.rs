@@ -704,6 +704,31 @@ mod tests {
     use onuros_protocol::WormholePublicInputs;
 
     #[test]
+    fn raw_block_commit_is_fail_closed() {
+        let store = WormholeStore::open_ephemeral().expect("open store");
+        let block = Block {
+            header: BlockHeader {
+                previous_hash: [0u8; 32],
+                height: 1,
+                timestamp: 1,
+                state_root: [0u8; 32],
+                transactions_count: 0,
+                aggregate_proof_hash: [0u8; 32],
+                coinbase_commitment: [0u8; 32],
+                target_bits: 0,
+                nonce: 0,
+            },
+            public_inputs: Vec::new(),
+            aggregate_proof: Vec::new(),
+        };
+        assert!(matches!(
+            store.commit_block(&block),
+            Err(StorageError::InconsistentState(_))
+        ));
+        assert_eq!(store.get_chain_tip().unwrap(), None);
+    }
+
+    #[test]
     fn test_store_lifecycle() {
         let store = WormholeStore::open_ephemeral().expect("open store");
 
@@ -835,7 +860,7 @@ mod tests {
                 public_inputs: vec![pi],
                 aggregate_proof: vec![0xEE; 1000],
             };
-            store.commit_block(&block).expect("commit block");
+            store.commit_block_inner(&block).expect("commit block");
             prev_hash = header.hash();
             current_root = store.get_state_root().unwrap();
         }
@@ -902,7 +927,7 @@ mod tests {
                 public_inputs: vec![pi],
                 aggregate_proof: vec![0xFE; 44_800], // 44.8 KB proof per block
             };
-            store.commit_block(&block).expect("commit block");
+            store.commit_block_inner(&block).expect("commit block");
             prev_hash = header.hash();
             current_root = store.get_state_root().unwrap();
         }
