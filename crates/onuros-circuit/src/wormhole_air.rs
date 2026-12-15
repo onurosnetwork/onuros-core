@@ -26,7 +26,7 @@ pub fn reconstruct_bits<AB: AirBuilder>(bits: &[AB::Var]) -> AB::Expr {
         })
 }
 
-/// AIR for Wormhole State Transitions (Balance & Range Proofs)
+/// Experimental balance/range subcircuit only; it does not prove note membership, ownership, nullifier derivation, or state-root updates. Not a complete transaction-validity proof.
 pub struct WormholeTransitionAir;
 
 impl<F> BaseAir<F> for WormholeTransitionAir {
@@ -89,7 +89,7 @@ impl<AB: AirBuilder> Air<AB> for WormholeTransitionAir {
     }
 }
 
-/// AIR for Multi-Input / Multi-Output (M-in / N-out) Tiered Shielded Transactions.
+/// Experimental M-in/N-out balance subcircuit. It is not a complete transaction-validity proof and is not enabled for consensus.
 ///
 /// Features:
 /// - Supports 2x2, 4x8, and arbitrary multi-slot transactions via linked row accumulation.
