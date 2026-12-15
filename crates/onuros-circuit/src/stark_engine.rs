@@ -473,22 +473,34 @@ mod tests {
         let config = create_stark_config(2, 16);
         let air = MultiSlotTransitionAir;
         let trace = generate_multi_slot_trace(&tx, 8).expect("valid tiered transaction values");
-        let public_fee = [Val::new(tx.public_inputs.fee as u32)];
+        let public_statement = encode_public_statement(&tx.public_inputs);
+        assert_eq!(public_statement.len(), MULTI_SLOT_STATEMENT_LIMBS);
 
-        let proof = prove(&config, &air, trace.clone(), &public_fee).expect("multi slot prove");
-        assert!(verify(&config, &air, &proof, &public_fee).is_ok());
+        let proof = prove(&config, &air, trace.clone(), &public_statement).expect("multi slot prove");
+        assert!(verify(&config, &air, &proof, &public_statement).is_ok());
 
-        let wrong_public_fee = [Val::new(tx.public_inputs.fee as u32 + 1)];
-        assert!(
-            verify(&config, &air, &proof, &wrong_public_fee).is_err(),
-            "proof must be bound to the verifier-supplied public fee"
-        );
+        for (index, label) in [
+            (0usize, "version"),
+            (1usize, "domain"),
+            (5usize, "anchor"),
+            (21usize, "nullifier"),
+            (37usize, "output commitment"),
+            (53usize, "fee"),
+            (57usize, "flags"),
+        ] {
+            let mut substituted = public_statement.clone();
+            substituted[index] += Val::new(1);
+            assert!(
+                verify(&config, &air, &proof, &substituted).is_err(),
+                "proof must be bound to verifier-supplied public {label}"
+            );
+        }
 
         // Adversarial witness mutations must fail at the AIR constraint layer.
         // A 1-input/2-output transaction has two active rows followed by padding.
         let rejects_invalid_trace = |bad_trace| {
             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                prove(&config, &air, bad_trace, &[])
+                prove(&config, &air, bad_trace, &public_statement)
             })) {
                 Err(_) => true,       // Plonky3's debug constraint checker panics.
                 Ok(result) => result.is_err(),
