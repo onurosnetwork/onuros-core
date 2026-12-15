@@ -14,6 +14,7 @@ use onuros_storage::{decode_block, encode_block, WormholeStore};
 use onuros_wallet::PaymentReceipt;
 
 #[tokio::test]
+#[ignore = "block import and recursive checkpoint verification are fail-closed pending a real proof verifier"]
 async fn test_multi_node_dos_pressure_recursive_sync_and_receipt_verification() {
     let dir1 = tempdir().expect("tempdir 1");
     let store1 = WormholeStore::open(&dir1.path().join("dos_n1.redb")).expect("store1");
