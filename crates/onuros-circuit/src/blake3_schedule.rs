@@ -5,7 +5,7 @@
 //! are correct. The purpose is to make the byte layout and BLAKE3 flags
 //! explicit before composing the upstream compression AIR.
 
-use onuros_protocol::{hash_nodes, Note};
+use onuros_protocol::Note;
 
 pub const BLAKE3_BLOCK_BYTES: usize = 64;
 pub const BLAKE3_CHUNK_BYTES: usize = 1024;
@@ -163,6 +163,7 @@ pub fn merkle_node_schedule(
 mod tests {
     use super::*;
     use mayo_core::MayoAddress;
+    use onuros_protocol::hash_nodes;
 
     fn assert_schedule_matches_native<const N: usize>(
         preimage: &[u8; N],
@@ -176,7 +177,7 @@ mod tests {
         assert_eq!(schedule.block_len[1] as usize, N - 64);
         assert_eq!(schedule.flags, [BLAKE3_CHUNK_START, BLAKE3_FINAL_ROOT_FLAGS]);
         assert_eq!(schedule.chunk_counter, 0);
-        assert_eq!(blake3::hash(preimage).as_bytes(), &blake3::hash(&reconstructed[..N]).as_bytes());
+        assert_eq!(blake3::hash(preimage).as_bytes(), blake3::hash(&reconstructed[..N]).as_bytes());
     }
 
     #[test]
