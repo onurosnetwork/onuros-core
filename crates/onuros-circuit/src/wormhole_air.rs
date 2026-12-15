@@ -128,7 +128,7 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         // Padding must be the all-zero row. Otherwise an inactive row could
         // carry unconstrained values that later circuits might accidentally use.
         for (column, value) in local.iter().enumerate() {
-            if column != 4 {
+            if column != 5 {
                 builder.when(AB::Expr::ONE - is_active.into())
                     .assert_eq(*value, AB::Expr::ZERO);
             }
