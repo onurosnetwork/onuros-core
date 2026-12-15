@@ -31,7 +31,7 @@ The circuit ABI encodes these bytes into KoalaBear public values without modular
 
 Total: 61 field elements. Every encoded limb is at most 65,535, below the KoalaBear modulus. This is an injective byte-to-limb encoding. The implementation lives in `crates/onuros-circuit/src/statement.rs`. A strict decoder now checks the exact 61-element width, version, domain words, and that every data limb fits in `u16`, then reconstructs the exact 112-byte protocol fields. Round-trip tests include full-width `u64` values; negative tests cover wrong width, version, domain, and oversized limbs.
 
-This ABI alone is not sufficient: the experimental multi-slot AIR now places all 61 limbs in each active trace row, decomposes each limb into 16 boolean bits, and constrains each limb to the corresponding verifier-supplied public value. The verifier must pass the exact same public-value vector to Plonky3 verification.
+The legacy 61-limb ABI is retained for the single-input/single-output statement and is not the public-value layout used by the tiered multi-slot AIR. The separate 222-limb tiered ABI described in Section 2A is placed in each active trace row, decomposed into 16 boolean bits per limb, and constrained to the corresponding verifier-supplied public value. The verifier must pass that exact 222-element vector to Plonky3 verification.
 
 ## 2A. Fixed-shape tiered transaction ABI
 
