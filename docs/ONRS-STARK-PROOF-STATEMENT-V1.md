@@ -110,3 +110,10 @@ The consensus `BlockProofVerifier` must only be implemented after this verifier 
 ## 8. Non-goals for this baseline
 
 This document does not claim a finished ZK protocol, post-quantum ZK security, recursive proof soundness, production TPS, or production readiness. MAYO's post-quantum signature properties do not automatically make the STARK proof system post-quantum secure; the complete proof stack, hash functions, field, transcript, and FRI parameters require their own analysis.
+
+
+## BLAKE3 host-side regression baseline
+
+The circuit crate now runs official BLAKE3 reference vectors against its existing native `blake3` dependency. The cases cover empty input, a 64-byte compression-block boundary, the 1024-byte chunk boundary, and multi-chunk tree inputs (1025, 2049, and 4096 bytes). A separate test checks the official keyed-hash and derive-key outputs and confirms that keyed hashing is not interchangeable with unkeyed hashing.
+
+These are host-side primitive regression tests only. They do not demonstrate that BLAKE3 compression, chunk flags, parent nodes, root output, or tree composition are constrained in a Plonky3 proof. The upstream Plonky3 0.8.0 `p3-blake3-air` generator currently fixes compression flags to zero, so it cannot be used as a drop-in complete BLAKE3 hash AIR. A custom flag-aware trace builder and a composition AIR that binds chunk outputs to parent/root outputs remain required.
