@@ -168,9 +168,9 @@ mod tests {
         let leaf1 = [0xBB; 32];
         let leaf2 = [0xCC; 32];
 
-        let idx0 = tree.append(leaf0.expect("append leaf");
-        let idx1 = tree.append(leaf1.expect("append leaf");
-        let idx2 = tree.append(leaf2.expect("append leaf");
+        let idx0 = tree.append(leaf0).expect("append leaf 0");
+        let idx1 = tree.append(leaf1).expect("append leaf 1");
+        let idx2 = tree.append(leaf2).expect("append leaf 2");
 
         let root = tree.root();
 
@@ -191,7 +191,7 @@ mod tests {
     fn rejects_indices_with_bits_above_the_32_level_path() {
         let mut tree = IncrementalMerkleTree::new();
         let leaf = [0xA5; 32];
-        let index = tree.append(leaf.expect("append leaf");
+        let index = tree.append(leaf).expect("append leaf");
         let root = tree.root();
         let proof = tree.prove(index).expect("valid proof");
 
@@ -211,8 +211,8 @@ mod tests {
         let mut tree = IncrementalMerkleTree::new();
         let leaf0 = [0x11; 32];
         let leaf1 = [0x22; 32];
-        tree.append(leaf0);
-        tree.append(leaf1);
+        tree.append(leaf0).expect("append leaf 0");
+        tree.append(leaf1).expect("append leaf 1");
         let root = tree.root();
         let mut proof = tree.prove(0).expect("proof");
 
