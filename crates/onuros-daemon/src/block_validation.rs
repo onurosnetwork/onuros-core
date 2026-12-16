@@ -79,8 +79,6 @@ pub fn validate_block_envelope(
 mod tests {
     use super::*;
     use onuros_node::{BlockHeader, INITIAL_TARGET_BITS};
-    use onuros_storage::WormholeStore;
-
     fn valid_candidate(store: &WormholeStore, timestamp: u64) -> Block {
         let (height, previous_hash) = store
             .get_chain_tip()
