@@ -112,5 +112,4 @@ mod tests {
         assert!(client.apply_header(header, 2_010).is_err());
         assert!(client.tip_header.is_none());
     }
-
 }
