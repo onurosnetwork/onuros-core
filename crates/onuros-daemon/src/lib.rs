@@ -11,3 +11,6 @@ pub use circuit_prover::CircuitProver;
 pub use server::{create_router, AppState};
 pub use stratum::StratumServer;
 pub use types::*;
+
+pub mod block_validation;
+pub use block_validation::validate_block_envelope;
