@@ -4,7 +4,7 @@
 
 use crate::types::WsNotification;
 use mayo_core::MayoAddress;
-use onuros_node::{MiniPoolCoordinator, ShareResult, TemplateManager};
+use onuros_node::{Mempool, MiniPoolCoordinator, ShareResult, TemplateManager};
 use onuros_storage::WormholeStore;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -39,6 +39,7 @@ pub struct StratumServer {
     bind_addr: String,
     template_manager: Arc<TemplateManager>,
     mini_pool: Arc<MiniPoolCoordinator>,
+    mempool: Arc<Mempool>,
     store: WormholeStore,
     ws_sender: broadcast::Sender<WsNotification>,
 }
@@ -48,6 +49,7 @@ impl StratumServer {
         bind_addr: &str,
         template_manager: Arc<TemplateManager>,
         mini_pool: Arc<MiniPoolCoordinator>,
+        mempool: Arc<Mempool>,
         store: WormholeStore,
         ws_sender: broadcast::Sender<WsNotification>,
     ) -> Self {
@@ -55,6 +57,7 @@ impl StratumServer {
             bind_addr: bind_addr.to_string(),
             template_manager,
             mini_pool,
+            mempool,
             store,
             ws_sender,
         }
@@ -252,7 +255,26 @@ impl StratumServer {
                                 worker_name, solved_block.header.height, distribution.len()
                             );
 
-                            let _ = self.store.commit_block(&solved_block);
+                            if let Err(e) = self.store.commit_block(&solved_block) {
+                                warn!("Stratum solved block failed storage commit: {}", e);
+                                let res = StratumResponse {
+                                    id: req.id,
+                                    result: Some(serde_json::json!(false)),
+                                    error: Some(serde_json::json!([20, format!("Block commit failed: {e}"), null])),
+                                };
+                                if let Ok(mut json) = serde_json::to_string(&res) {
+                                    json.push('\n');
+                                    let _ = writer.write_all(json.as_bytes()).await;
+                                }
+                                continue;
+                            }
+
+                            let committed_nullifiers: Vec<_> = solved_block
+                                .public_inputs
+                                .iter()
+                                .map(|pi| pi.nullifier)
+                                .collect();
+                            self.mempool.remove_committed(&committed_nullifiers);
                             let _ = self.ws_sender.send(WsNotification::NewBlock(
                                 crate::types::BlockResponse::from(&solved_block),
                             ));
