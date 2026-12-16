@@ -68,7 +68,9 @@ mod tests {
         let recipient = MayoKeyPair::generate(&mut rng).expect("recipient");
 
         let initial_note = Note::new(sender.public_key.address(), 500_000, [0x01; 32]);
-        let leaf_idx = tree.append(initial_note.commitment()).expect("append initial note");
+        let leaf_idx = tree
+            .append(initial_note.commitment())
+            .expect("append initial note");
         let anchor = tree.root();
         let proof = tree.prove(leaf_idx).expect("proof");
 
