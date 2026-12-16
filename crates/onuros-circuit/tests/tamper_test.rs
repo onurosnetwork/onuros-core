@@ -66,7 +66,7 @@ fn test_tamper_nullifier_bit_fails_integrity() {
 fn test_tamper_merkle_sibling_fails_verification() {
     let mut tree = IncrementalMerkleTree::new();
     let leaf = [0x55; 32];
-    let idx = tree.append(leaf);
+    let idx = tree.append(leaf).expect("append leaf");
     let root = tree.root();
     let mut proof = tree.prove(idx).expect("proof");
 
@@ -180,7 +180,7 @@ fn test_tamper_multi_slot_dummy_with_value_fails_stark() {
     let recip = MayoKeyPair::generate(&mut rng).expect("recip");
 
     let in_note = Note::new(sender.public_key.address(), 100_000, [0x01; 32]);
-    let leaf = tree.append(in_note.commitment());
+    let leaf = tree.append(in_note.commitment()).expect("append input note");
     let root = tree.root();
     let proof = tree.prove(leaf).expect("proof");
     let out_note = Note::new(recip.public_key.address(), 90_000, [0x02; 32]);
@@ -307,7 +307,7 @@ fn test_tamper_duplicate_nullifiers_rejected_in_batch() {
     let recip = MayoKeyPair::generate(&mut rng).expect("recip");
 
     let note = Note::new(sender.public_key.address(), 500_000, [0x01; 32]);
-    let leaf = tree.append(note.commitment());
+    let leaf = tree.append(note.commitment()).expect("append note");
     let root = tree.root();
     let proof = tree.prove(leaf).expect("proof");
 
