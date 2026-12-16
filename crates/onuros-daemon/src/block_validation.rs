@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 use onuros_node::{
     calculate_next_target_bits, check_pow, verify_timestamp_guards, Block, DAA_WINDOW,
-    MTP_WINDOW, INITIAL_TARGET_BITS,
+    MTP_WINDOW,
 };
 use onuros_storage::WormholeStore;
 
@@ -78,7 +78,7 @@ pub fn validate_block_envelope(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use onuros_node::{BlockHeader, Block, check_pow};
+    use onuros_node::{BlockHeader, INITIAL_TARGET_BITS};
     use onuros_storage::WormholeStore;
 
     fn valid_candidate(store: &WormholeStore, timestamp: u64) -> Block {
