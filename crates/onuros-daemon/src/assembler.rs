@@ -145,10 +145,14 @@ impl BlockAssemblerService {
             .unwrap_or_default();
         let target_bits = onuros_node::calculate_next_target_bits(&recent_headers);
 
-        let total_fees: u64 = valid_txs.iter()
-            .filter(|tx| (tx.public_inputs.flags & onuros_protocol::FLAG_HASH_FOR_GAS) == 0)
-            .map(|tx| tx.public_inputs.fee)
-            .sum();
+        // Hash-for-Gas was removed from the protocol. Sum all canonical
+        // transaction fees with checked arithmetic; never let fee overflow
+        // wrap or panic during block-template construction.
+        let total_fees = valid_txs.iter().try_fold(0u64, |total, tx| {
+            total
+                .checked_add(tx.public_inputs.fee)
+                .ok_or_else(|| "Aggregate transaction fees overflow u64".to_string())
+        })?;
         let block_reward = onuros_node::calculate_block_reward(next_height)
             .saturating_add(total_fees);
 
