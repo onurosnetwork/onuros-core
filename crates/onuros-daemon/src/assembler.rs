@@ -154,7 +154,8 @@ impl BlockAssemblerService {
                 .ok_or_else(|| "Aggregate transaction fees overflow u64".to_string())
         })?;
         let block_reward = onuros_node::calculate_block_reward(next_height)
-            .saturating_add(total_fees);
+            .checked_add(total_fees)
+            .ok_or_else(|| "Block subsidy plus transaction fees overflow u64".to_string())?;
 
         Ok(Some(onuros_node::BlockTemplate {
             height: next_height,
