@@ -16,9 +16,9 @@ use std::time::Instant;
 
 macro_rules! assert_invalid_trace_rejected {
     ($config:expr, $air:expr, $trace:expr, $public:expr, $message:expr) => {{
-        let config = &$config;
-        let air = &$air;
-        let public = &$public;
+        let config = $config;
+        let air = $air;
+        let public = $public;
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             prove(config, air, $trace, public)
         }));
