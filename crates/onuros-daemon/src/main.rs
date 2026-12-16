@@ -174,11 +174,14 @@ async fn main() {
     // Block received callback
     let store_for_rx = store.clone();
     let ws_for_rx = ws_sender.clone();
+    let mempool_for_rx = mempool.clone();
     let on_block_received = Arc::new(move |block_bytes: Vec<u8>| -> bool {
         if let Ok(block) = decode_block(&block_bytes) {
             let tip = store_for_rx.get_chain_tip().ok().flatten().map(|(h, _)| h).unwrap_or(0);
             if block.header.height > tip {
                 if let Ok(()) = store_for_rx.commit_block(&block) {
+                    let committed_nullifiers: Vec<_> = block.public_inputs.iter().map(|pi| pi.nullifier).collect();
+                    mempool_for_rx.remove_committed(&committed_nullifiers);
                     info!("Committed Block #{} via P2P sync ({} txs)", block.header.height, block.header.transactions_count);
 
                     // Automatic Epoch-Level Recursive STARK Rollup (every 100 blocks)
@@ -266,6 +269,7 @@ async fn main() {
         &stratum_bind,
         template_manager.clone(),
         mini_pool.clone(),
+        mempool.clone(),
         store.clone(),
         ws_sender.clone(),
     ));
@@ -282,6 +286,7 @@ async fn main() {
         let mini_pool_for_assembler = mini_pool.clone();
         let store_for_mine = store.clone();
         let network_for_mine = network.clone();
+        let mempool_for_mine = mempool.clone();
         let ws_sender_for_mine = ws_sender.clone();
         let address_notes_for_mine = state.address_notes.clone();
 
@@ -325,6 +330,8 @@ async fn main() {
                                 let current_tip = store_for_mine.get_chain_tip().ok().flatten().map(|(h, _)| h).unwrap_or(0);
                                 if solved_block.header.height > current_tip {
                                     if let Ok(()) = store_for_mine.commit_block(&solved_block) {
+                                        let committed_nullifiers: Vec<_> = solved_block.public_inputs.iter().map(|pi| pi.nullifier).collect();
+                                        mempool_for_mine.remove_committed(&committed_nullifiers);
                                         info!(
                                             "Consensus block #{} mined ({} txs, PoW nonce: {}, pool distributions: {})",
                                             solved_block.header.height,

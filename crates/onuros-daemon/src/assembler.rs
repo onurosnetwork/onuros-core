@@ -30,14 +30,15 @@ impl BlockAssemblerService {
 
     /// Assembles a pending batch of transactions (or a heartbeat block) into a new canonical block and commits to disk.
     pub fn produce_block(&self, max_batch_size: usize) -> Result<Option<Block>, String> {
-        let candidate_txs = self.mempool.drain_batch(max_batch_size);
+        let candidate_txs = self.mempool.peek_batch(max_batch_size);
 
         // 1. Filter out any transactions whose nullifiers were already spent on disk
         let mut valid_txs = Vec::with_capacity(candidate_txs.len());
         for tx in candidate_txs {
             match self.store.is_nullifier_spent(&tx.public_inputs.nullifier) {
                 Ok(true) => {
-                    // Nullifier already spent, discard
+                    // Already committed elsewhere; remove the stale reservation.
+                    self.mempool.remove_committed(&[tx.public_inputs.nullifier]);
                     continue;
                 }
                 Ok(false) => {
@@ -96,6 +97,8 @@ impl BlockAssemblerService {
         self.store
             .commit_block(&block)
             .map_err(|e| format!("Failed to commit block to storage: {e}"))?;
+        let committed_nullifiers: Vec<_> = block.public_inputs.iter().map(|pi| pi.nullifier).collect();
+        self.mempool.remove_committed(&committed_nullifiers);
 
         // 5. Broadcast to WebSocket subscribers
         let block_dto = BlockResponse::from(&block);
@@ -106,13 +109,16 @@ impl BlockAssemblerService {
 
     /// Pulls transactions from mempool and generates a PoW BlockTemplate for miners.
     pub fn produce_template(&self, max_txs: usize) -> Result<Option<onuros_node::BlockTemplate>, String> {
-        let txs = self.mempool.drain_batch(max_txs);
+        let txs = self.mempool.peek_batch(max_txs);
         let mut valid_txs = Vec::with_capacity(txs.len());
 
         for tx in txs {
             let nullifier = tx.public_inputs.nullifier;
             match self.store.is_nullifier_spent(&nullifier) {
-                Ok(true) => continue,
+                Ok(true) => {
+                    self.mempool.remove_committed(&[nullifier]);
+                    continue;
+                }
                 Ok(false) => {
                     valid_txs.push(tx);
                 }
@@ -145,8 +151,15 @@ impl BlockAssemblerService {
             .unwrap_or_default();
         let target_bits = onuros_node::calculate_next_target_bits(&recent_headers);
 
-        let total_fees: u64 = valid_txs.iter().map(|tx| tx.public_inputs.fee).sum();
-        let block_reward = (50 * onuros_node::COIN).saturating_add(total_fees);
+        // Sum all canonical transaction fees with checked arithmetic.
+        let total_fees = valid_txs.iter().try_fold(0u64, |total, tx| {
+            total
+                .checked_add(tx.public_inputs.fee)
+                .ok_or_else(|| "Aggregate transaction fees overflow u64".to_string())
+        })?;
+        let block_reward = onuros_node::calculate_block_reward(next_height)
+            .checked_add(total_fees)
+            .ok_or_else(|| "Block subsidy plus transaction fees overflow u64".to_string())?;
 
         Ok(Some(onuros_node::BlockTemplate {
             height: next_height,

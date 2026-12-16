@@ -878,6 +878,8 @@ async fn submit_mining_solution(
     // Commit block to storage
     state.store.commit_block(&block)
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Failed to commit block: {}", e)))?;
+    let committed_nullifiers: Vec<_> = block.public_inputs.iter().map(|pi| pi.nullifier).collect();
+    state.mempool.remove_committed(&committed_nullifiers);
 
     // Record the coinbase note for the miner so it appears in their balance scan
     let now_ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
@@ -963,6 +965,8 @@ async fn submit_pool_share(
             // Commit block to storage
             state.store.commit_block(&block)
                 .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Failed to commit block: {e}")))?;
+            let committed_nullifiers: Vec<_> = block.public_inputs.iter().map(|pi| pi.nullifier).collect();
+            state.mempool.remove_committed(&committed_nullifiers);
 
             // Record each proportional coinbase payout for contributing miners
             let now_ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
