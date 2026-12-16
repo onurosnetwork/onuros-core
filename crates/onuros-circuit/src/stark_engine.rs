@@ -455,7 +455,7 @@ mod tests {
         let recip = MayoKeyPair::generate(&mut rng).expect("recip");
 
         let input_note = Note::new(sender.public_key.address(), 1_000_000, [0x01; 32]);
-        let leaf = tree.append(input_note.commitment());
+        let leaf = tree.append(input_note.commitment()).expect("append input note");
         let root = tree.root();
         let proof = tree.prove(leaf).expect("proof");
 
@@ -522,7 +522,7 @@ mod tests {
         let recip = MayoKeyPair::generate(&mut rng).expect("recip");
 
         let in_note = Note::new(sender.public_key.address(), 100_000, [0x01; 32]);
-        let leaf = tree.append(in_note.commitment());
+        let leaf = tree.append(in_note.commitment()).expect("append input note");
         let root = tree.root();
         let proof = tree.prove(leaf).expect("proof");
 
@@ -637,7 +637,7 @@ mod tests {
         let sender = MayoKeyPair::generate(&mut rng).expect("sender");
         let recipient = MayoKeyPair::generate(&mut rng).expect("recipient");
         let input = Note::new(sender.public_key.address(), 1_000_000, [0x31; 32]);
-        let leaf = tree.append(input.commitment());
+        let leaf = tree.append(input.commitment()).expect("append input note");
         let root = tree.root();
         let proof = tree.prove(leaf).expect("membership proof");
         let output = Note::new(recipient.public_key.address(), 900_000, [0x32; 32]);
