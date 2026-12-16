@@ -1,6 +1,7 @@
 //! 32-Level Merkle Tree for Shielded Note Commitments
 
 pub const MERKLE_DEPTH: usize = 32;
+pub const MERKLE_CAPACITY: u64 = 1u64 << MERKLE_DEPTH;
 
 /// A 32-level Merkle membership proof proving a note commitment exists in state.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -104,7 +105,7 @@ impl IncrementalMerkleTree {
         let mut current_level = self.leaves.clone();
 
         for level in 0..MERKLE_DEPTH {
-            let sibling_index = ((index >> level) ^ 1) as usize;
+            let sibling_index = (index >> level) ^ 1;
             if sibling_index < current_level.len() {
                 siblings[level] = current_level[sibling_index];
             } else {
