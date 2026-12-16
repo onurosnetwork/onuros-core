@@ -180,7 +180,9 @@ fn test_tamper_multi_slot_dummy_with_value_fails_stark() {
     let recip = MayoKeyPair::generate(&mut rng).expect("recip");
 
     let in_note = Note::new(sender.public_key.address(), 100_000, [0x01; 32]);
-    let leaf = tree.append(in_note.commitment()).expect("append input note");
+    let leaf = tree
+        .append(in_note.commitment())
+        .expect("append input note");
     let root = tree.root();
     let proof = tree.prove(leaf).expect("proof");
     let out_note = Note::new(recip.public_key.address(), 90_000, [0x02; 32]);

@@ -113,7 +113,8 @@ impl IncrementalMerkleTree {
             return Err("Leaf index exceeds 32-level Merkle tree capacity");
         }
         let leaf_index = index;
-        let index = usize::try_from(leaf_index).map_err(|_| "Leaf index does not fit this platform")?;
+        let index =
+            usize::try_from(leaf_index).map_err(|_| "Leaf index does not fit this platform")?;
         if index >= self.leaves.len() {
             return Err("Leaf index out of bounds");
         }

@@ -49,7 +49,9 @@ fn bench_two_node_5s_block_capacity_and_tps() {
         let sender = MayoKeyPair::generate(&mut rng).expect("sender keygen");
         let recip = MayoKeyPair::generate(&mut rng).expect("recip keygen");
         let initial_note = Note::new(sender.public_key.address(), 1_000_000, [0x42; 32]);
-        let leaf = state_tree.append(initial_note.commitment()).expect("append initial note");
+        let leaf = state_tree
+            .append(initial_note.commitment())
+            .expect("append initial note");
         let root = state_tree.root();
         let proof = state_tree.prove(leaf).expect("proof");
 

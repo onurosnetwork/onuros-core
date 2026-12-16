@@ -373,7 +373,9 @@ mod tests {
         let mut tree = IncrementalMerkleTree::new();
         let spending_secret = [0x77; 32];
         let input_note = Note::new(sender_kp.public_key.address(), 500_000, [0x33; 32]);
-        let leaf_idx = tree.append(input_note.commitment()).expect("append input note");
+        let leaf_idx = tree
+            .append(input_note.commitment())
+            .expect("append input note");
 
         let anchor = tree.root();
         let proof = tree.prove(leaf_idx).expect("merkle proof");
