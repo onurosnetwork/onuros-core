@@ -36,6 +36,10 @@ pub fn bits_to_target(bits: u32) -> [u8; 32] {
         target = [0xFF; 32];
     }
 
+    if target_to_bits(&target) != bits {
+        return [0; 32];
+    }
+
     target
 }
 
