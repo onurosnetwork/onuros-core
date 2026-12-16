@@ -126,12 +126,8 @@ async fn test_wan_high_concurrency_stress_and_soundness() {
         .await
         .unwrap();
 
-    // Axum's DefaultBodyLimit rejects oversized request with 413 Payload Too Large
-    assert_eq!(
-        resp.status(),
-        StatusCode::PAYLOAD_TOO_LARGE,
-        "Over-4MB payload must be rejected with 413 Payload Too Large"
-    );
+    // The transaction route is intentionally unregistered until secure validation exists.
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
 
     // =========================================================================
     // 3. CONCURRENT FUZZY SCAN WITH WAN LATENCY & DECOY PADDING CHECK
@@ -163,7 +159,7 @@ async fn test_wan_high_concurrency_stress_and_soundness() {
 
     for h in scan_handles {
         if let Ok(Some(status)) = h.await {
-            assert_eq!(status, StatusCode::OK);
+            assert_eq!(status, StatusCode::NOT_FOUND);
         }
     }
 
@@ -204,7 +200,7 @@ async fn test_wan_high_concurrency_stress_and_soundness() {
     }
     assert!(delivered, "WAN packet transmission must succeed within retries");
 
-    store.commit_block(&block1).expect("commit block 1");
+    store.commit_block_for_tests(&block1).expect("commit block 1");
     assert!(store.is_nullifier_spent(&nf_test).unwrap());
 
     // Execute atomic rollback to 0
@@ -239,7 +235,7 @@ async fn test_wan_high_concurrency_stress_and_soundness() {
                 aggregate_proof: vec![0],
             };
             prev = b.header.hash();
-            crash_store.commit_block(&b).expect("commit block");
+            crash_store.commit_block_for_tests(&b).expect("commit block");
         }
         // Force-drop without calling sync or graceful shutdown (simulating SIGKILL)
         drop(crash_store);
