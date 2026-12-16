@@ -121,6 +121,14 @@ impl WormholeStore {
         self.commit_block_inner(validated.block())
     }
 
+    /// Test-only fixture commit. This bypasses consensus validation and must
+    /// never be enabled in a production build.
+    #[cfg(feature = "test-utils")]
+    #[doc(hidden)]
+    pub fn commit_block_for_tests(&self, block: &Block) -> Result<(), StorageError> {
+        self.commit_block_inner(block)
+    }
+
     fn commit_block_inner(&self, block: &Block) -> Result<(), StorageError> {
         let write_tx = self.db.begin_write()?;
         {
