@@ -174,8 +174,9 @@ impl Mempool {
 
     /// Fetches a batch of up to `max_count` transactions ordered by fee priority.
     pub fn drain_batch(&self, max_count: usize) -> Vec<WormholeTransaction> {
-        let mut pending = self.pending.write();
+        // Keep the same lock order as submit/remove_committed to avoid deadlocks.
         let mut nullifiers = self.spent_nullifiers.write();
+        let mut pending = self.pending.write();
         let mut by_fee = self.by_fee.write();
 
         let mut batch = Vec::with_capacity(max_count);
@@ -256,6 +257,40 @@ mod tests {
         let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
         assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
         assert_eq!(mempool.size(), 1);
+    }
+
+    #[test]
+    fn test_concurrent_capacity_admission_preserves_highest_fee() {
+        use std::sync::{Arc, Barrier};
+        use std::thread;
+
+        let mempool = Arc::new(Mempool::new_with_capacity(1));
+        let low_fee = dummy_tx(1_000_000, 100_000);
+        let high_fee = dummy_tx(1_000_000, 500_000);
+        let barrier = Arc::new(Barrier::new(3));
+
+        let low_pool = Arc::clone(&mempool);
+        let low_gate = Arc::clone(&barrier);
+        let low = thread::spawn(move || {
+            low_gate.wait();
+            low_pool.submit(low_fee)
+        });
+
+        let high_pool = Arc::clone(&mempool);
+        let high_gate = Arc::clone(&barrier);
+        let high = thread::spawn(move || {
+            high_gate.wait();
+            high_pool.submit(high_fee)
+        });
+
+        barrier.wait();
+        let _ = low.join().expect("low-fee submit thread");
+        let _ = high.join().expect("high-fee submit thread");
+
+        assert_eq!(mempool.size(), 1, "concurrent admission must respect capacity");
+        let winner = mempool.drain_batch(1);
+        assert_eq!(winner.len(), 1);
+        assert_eq!(winner[0].public_inputs.fee, 500_000);
     }
 
     #[test]
