@@ -3,7 +3,7 @@
 //! The former AIR trusted caller-supplied validity and quotient flags. It is now
 //! intentionally unsatisfiable until child STARK proofs are verified in-circuit.
 
-use p3_air::{Air, AirBuilder, BaseAir, WindowAccess};
+use p3_air::{Air, AirBuilder, BaseAir};
 use p3_field::PrimeCharacteristicRing;
 
 pub const ROOTS_LIMBS: usize = 8; // 256 bits = 8 x 32-bit field elements
