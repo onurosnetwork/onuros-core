@@ -113,7 +113,7 @@ impl IncrementalMerkleTree {
         let mut current_level = self.leaves.clone();
 
         for level in 0..MERKLE_DEPTH {
-            let sibling_index = (index >> level) ^ 1;
+            let sibling_index: usize = (index >> level) ^ 1;
             if sibling_index < current_level.len() {
                 siblings[level] = current_level[sibling_index];
             } else {
@@ -134,7 +134,7 @@ impl IncrementalMerkleTree {
         }
 
         Ok(MerkleProof {
-            leaf_index: index,
+            leaf_index: u64::try_from(index).expect("index was previously bounded by Merkle capacity"),
             siblings,
         })
     }
