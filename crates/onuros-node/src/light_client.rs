@@ -68,7 +68,9 @@ impl LightClient {
         if let Some(tip) = &self.tip_header {
             Some(tip.state_root)
         } else {
-            self.verified_checkpoint.as_ref().map(|cp| cp.final_state_root)
+            self.verified_checkpoint
+                .as_ref()
+                .map(|cp| cp.final_state_root)
         }
     }
 
