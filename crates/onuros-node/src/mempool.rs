@@ -179,6 +179,30 @@ impl Mempool {
         let _ = self.submit(tx);
     }
 
+    /// Returns a fee-prioritized batch without removing transactions from the mempool.
+    /// Mining templates are replaceable; transactions remain reserved until a block commits.
+    pub fn peek_batch(&self, max_count: usize) -> Vec<WormholeTransaction> {
+        if max_count == 0 {
+            return Vec::new();
+        }
+        let pending = self.pending.read();
+        let by_fee = self.by_fee.read();
+        let mut batch = Vec::with_capacity(max_count);
+
+        for hashes in by_fee.values().rev() {
+            for hash in hashes.iter().rev() {
+                if let Some(tx) = pending.get(hash) {
+                    batch.push(tx.clone());
+                    if batch.len() >= max_count {
+                        return batch;
+                    }
+                }
+            }
+        }
+
+        batch
+    }
+
     /// Fetches a batch of up to `max_count` transactions ordered by fee priority.
     pub fn drain_batch(&self, max_count: usize) -> Vec<WormholeTransaction> {
         if max_count == 0 {
@@ -310,6 +334,28 @@ mod tests {
         mempool.submit(dummy_tx(1_000_000, 100_000)).expect("submit");
         assert!(mempool.drain_batch(0).is_empty());
         assert_eq!(mempool.size(), 1);
+    }
+
+    #[test]
+    fn test_peek_batch_retains_transactions_until_block_commit() {
+        let mempool = Mempool::new_with_capacity(4);
+        let tx = dummy_tx(1_000_000, 100_000);
+        let nullifier = tx.public_inputs.nullifier;
+
+        mempool.submit(tx).expect("submit transaction");
+        assert_eq!(mempool.size(), 1);
+
+        let first_template = mempool.peek_batch(1);
+        let second_template = mempool.peek_batch(1);
+        assert_eq!(first_template.len(), 1);
+        assert_eq!(second_template.len(), 1);
+        assert_eq!(first_template[0].public_inputs.nullifier, nullifier);
+        assert_eq!(second_template[0].public_inputs.nullifier, nullifier);
+        assert_eq!(mempool.size(), 1, "template generation must not drain the mempool");
+        assert!(mempool.peek_batch(0).is_empty(), "zero-sized batch must be empty");
+
+        mempool.remove_committed(&[nullifier]);
+        assert!(mempool.is_empty(), "committed transactions must be removed");
     }
 
     #[test]
