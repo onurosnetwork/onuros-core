@@ -145,6 +145,31 @@ impl DivAssign for GF16 {
 mod tests {
     use super::*;
 
+    fn reference_mul(mut a: u8, mut b: u8) -> u8 {
+        let mut product = 0u8;
+        for _ in 0..4 {
+            if (b & 1) != 0 {
+                product ^= a;
+            }
+            let high = a & 0x08;
+            a = (a << 1) & 0x0F;
+            if high != 0 {
+                a ^= 0x03;
+            }
+            b >>= 1;
+        }
+        product & 0x0F
+    }
+
+    #[test]
+    fn multiplication_matches_reference_for_all_field_elements() {
+        for a in 0..16 {
+            for b in 0..16 {
+                assert_eq!(GF16::new(a) * GF16::new(b), GF16::new(reference_mul(a, b)));
+            }
+        }
+    }
+
     #[test]
     fn test_addition_properties() {
         for a in 0..16 {
