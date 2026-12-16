@@ -75,10 +75,13 @@ impl IncrementalMerkleTree {
     }
 
     /// Appends a new note commitment and returns its leaf index.
-    pub fn append(&mut self, commitment: [u8; 32]) -> u64 {
-        let idx = self.leaves.len() as u64;
+    pub fn append(&mut self, commitment: [u8; 32]) -> Result<u64, &'static str> {
+        let idx = u64::try_from(self.leaves.len()).map_err(|_| "Merkle leaf index overflow")?;
+        if idx >= MERKLE_CAPACITY {
+            return Err("Merkle tree capacity exceeded");
+        }
         self.leaves.push(commitment);
-        idx
+        Ok(idx)
     }
 
     /// Computes the current 32-byte Merkle root.
@@ -88,14 +91,14 @@ impl IncrementalMerkleTree {
         }
 
         let mut current_level = self.leaves.clone();
-        for level in 0..MERKLE_DEPTH {
-            let mut next_level = Vec::with_capacity((current_level.len() + 1) / 2);
+        for (level, zero_hash) in self.zero_hashes.iter().enumerate().take(MERKLE_DEPTH) {
+            let mut next_level = Vec::with_capacity(current_level.len().div_ceil(2));
             for chunk in current_level.chunks(2) {
                 let left = chunk[0];
                 let right = if chunk.len() > 1 {
                     chunk[1]
                 } else {
-                    self.zero_hashes[level]
+                    *zero_hash
                 };
                 next_level.push(hash_nodes(&left, &right));
             }
@@ -109,7 +112,8 @@ impl IncrementalMerkleTree {
         if index >= MERKLE_CAPACITY {
             return Err("Leaf index exceeds 32-level Merkle tree capacity");
         }
-        let index = usize::try_from(index).map_err(|_| "Leaf index does not fit this platform")?;
+        let leaf_index = index;
+        let index = usize::try_from(leaf_index).map_err(|_| "Leaf index does not fit this platform")?;
         if index >= self.leaves.len() {
             return Err("Leaf index out of bounds");
         }
@@ -117,21 +121,21 @@ impl IncrementalMerkleTree {
         let mut siblings = [[0u8; 32]; MERKLE_DEPTH];
         let mut current_level = self.leaves.clone();
 
-        for level in 0..MERKLE_DEPTH {
-            let sibling_index = ((index >> level) ^ 1) as usize;
+        for (level, zero_hash) in self.zero_hashes.iter().enumerate().take(MERKLE_DEPTH) {
+            let sibling_index = (index >> level) ^ 1;
             if sibling_index < current_level.len() {
                 siblings[level] = current_level[sibling_index];
             } else {
-                siblings[level] = self.zero_hashes[level];
+                siblings[level] = *zero_hash;
             }
 
-            let mut next_level = Vec::with_capacity((current_level.len() + 1) / 2);
+            let mut next_level = Vec::with_capacity(current_level.len().div_ceil(2));
             for chunk in current_level.chunks(2) {
                 let left = chunk[0];
                 let right = if chunk.len() > 1 {
                     chunk[1]
                 } else {
-                    self.zero_hashes[level]
+                    *zero_hash
                 };
                 next_level.push(hash_nodes(&left, &right));
             }
@@ -139,7 +143,7 @@ impl IncrementalMerkleTree {
         }
 
         Ok(MerkleProof {
-            leaf_index: index as u64,
+            leaf_index,
             siblings,
         })
     }
@@ -164,9 +168,9 @@ mod tests {
         let leaf1 = [0xBB; 32];
         let leaf2 = [0xCC; 32];
 
-        let idx0 = tree.append(leaf0);
-        let idx1 = tree.append(leaf1);
-        let idx2 = tree.append(leaf2);
+        let idx0 = tree.append(leaf0.expect("append leaf");
+        let idx1 = tree.append(leaf1.expect("append leaf");
+        let idx2 = tree.append(leaf2.expect("append leaf");
 
         let root = tree.root();
 
@@ -187,7 +191,7 @@ mod tests {
     fn rejects_indices_with_bits_above_the_32_level_path() {
         let mut tree = IncrementalMerkleTree::new();
         let leaf = [0xA5; 32];
-        let index = tree.append(leaf);
+        let index = tree.append(leaf.expect("append leaf");
         let root = tree.root();
         let proof = tree.prove(index).expect("valid proof");
 
