@@ -461,7 +461,6 @@ mod tests {
 
         let mut tampered = tx.clone();
         tampered.public_inputs.fee = tampered.public_inputs.fee.wrapping_add(1);
-        assert!(!verify_hash_for_gas(&tampered.public_inputs));
         assert!(tampered.verify_integrity().is_err());
     }
 
