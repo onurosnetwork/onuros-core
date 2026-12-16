@@ -54,6 +54,8 @@ impl LightClient {
             if header.height != cp.end_height + 1 {
                 return Err("Header height does not match checkpoint end height");
             }
+        } else {
+            return Err("Cannot apply headers before a verified checkpoint is installed");
         }
 
         self.tip_header = Some(header.clone());
@@ -93,4 +95,22 @@ mod tests {
         assert!(client.install_checkpoint(cp).is_err());
         assert!(client.verified_state_root().is_none());
     }
+    #[test]
+    fn light_client_rejects_unanchored_headers() {
+        let mut client = LightClient::new();
+        let header = BlockHeader {
+            previous_hash: [0x99; 32],
+            height: 1,
+            timestamp: 2_000,
+            state_root: [0x66; 32],
+            transactions_count: 0,
+            aggregate_proof_hash: [0x11; 32],
+            coinbase_commitment: [0; 32],
+            target_bits: 0x207fffff,
+            nonce: 0,
+        };
+        assert!(client.apply_header(header, 2_010).is_err());
+        assert!(client.tip_header.is_none());
+    }
+
 }
