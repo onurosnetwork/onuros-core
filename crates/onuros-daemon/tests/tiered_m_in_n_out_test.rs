@@ -41,7 +41,7 @@ fn test_tiered_multi_in_multi_out_end_to_end() {
 
     for (i, note) in [&n1, &n2, &n3].iter().enumerate() {
         let cm = note.commitment();
-        tree.append(cm);
+        tree.append(cm).expect("append funding note");
         funding_pis.push(WormholePublicInputs {
             anchor: [0; 32],
             nullifier: [(i as u8 + 1); 32],
