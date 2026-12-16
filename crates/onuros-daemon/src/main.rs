@@ -269,6 +269,7 @@ async fn main() {
         &stratum_bind,
         template_manager.clone(),
         mini_pool.clone(),
+        mempool.clone(),
         store.clone(),
         ws_sender.clone(),
     ));
