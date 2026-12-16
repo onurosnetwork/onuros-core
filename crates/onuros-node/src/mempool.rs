@@ -99,14 +99,31 @@ impl Mempool {
         let mut pending = self.pending.write();
         let mut by_fee = self.by_fee.write();
 
-        // 3. Evict lowest fee if capacity reached
+        // Repeat admission checks while holding all index locks. The earlier preflight
+        // is only an optimization: concurrent submissions can pass it before either
+        // transaction reserves its nullifier or observes a full pool.
+        if nullifiers.contains(&nullifier) {
+            return Err("Double spend rejected: Nullifier already reserved in mempool");
+        }
+
+        // Enforce fee-priority admission atomically, then evict the lowest fee.
         if pending.len() >= self.max_capacity {
-            if let Some((&_lowest_fee, hashes)) = by_fee.iter_mut().next() {
-                if let Some(evict_hash) = hashes.pop() {
-                    if let Some(evicted_tx) = pending.remove(&evict_hash) {
-                        nullifiers.remove(&evicted_tx.public_inputs.nullifier);
-                    }
-                }
+            let lowest_fee = by_fee.keys().next().copied()
+                .ok_or("Mempool index inconsistent: pending transactions have no fee entry")?;
+            if fee <= lowest_fee {
+                return Err("Mempool full: Fee too low for priority admission");
+            }
+            let hashes = by_fee.get_mut(&lowest_fee)
+                .ok_or("Mempool index inconsistent: lowest fee entry missing")?;
+            let evict_hash = hashes.pop()
+                .ok_or("Mempool index inconsistent: lowest fee bucket empty")?;
+            if let Some(evicted_tx) = pending.remove(&evict_hash) {
+                nullifiers.remove(&evicted_tx.public_inputs.nullifier);
+            } else {
+                return Err("Mempool index inconsistent: eviction transaction missing");
+            }
+            if hashes.is_empty() {
+                by_fee.remove(&lowest_fee);
             }
         }
 
@@ -213,6 +230,32 @@ mod tests {
         let proof = tree.prove(leaf).unwrap();
         let out = Note::new(kp.public_key.address(), val - fee, [2; 32]);
         WormholeTransaction::create(&kp, [3; 32], note, proof, tree.root(), out, fee, &mut rng).unwrap()
+    }
+
+    #[test]
+    fn test_concurrent_duplicate_nullifier_is_reserved_once() {
+        use std::sync::{Arc, Barrier};
+        use std::thread;
+
+        let mempool = Arc::new(Mempool::new_with_capacity(10));
+        let tx = dummy_tx(1_000_000, 100_000);
+        let barrier = Arc::new(Barrier::new(3));
+        let mut handles = Vec::new();
+
+        for _ in 0..2 {
+            let pool = Arc::clone(&mempool);
+            let tx = tx.clone();
+            let gate = Arc::clone(&barrier);
+            handles.push(thread::spawn(move || {
+                gate.wait();
+                pool.submit(tx)
+            }));
+        }
+        barrier.wait();
+
+        let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
+        assert_eq!(mempool.size(), 1);
     }
 
     #[test]
