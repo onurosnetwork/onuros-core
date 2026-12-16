@@ -62,7 +62,10 @@ impl CircuitProver {
             }
 
             // Check intra-batch indexing
-            if tx.public_inputs.fee == 0 && i > 0 && (tx.public_inputs.flags & onuros_protocol::FLAG_FAUCET_MINT) == 0 {
+            if tx.public_inputs.fee == 0
+                && (tx.public_inputs.flags & onuros_protocol::FLAG_HASH_FOR_GAS) == 0
+                && i > 0
+                && (tx.public_inputs.flags & onuros_protocol::FLAG_FAUCET_MINT) == 0 {
                 return Err("Zero-fee transactions only allowed for coinbase at index 0");
             }
         }
