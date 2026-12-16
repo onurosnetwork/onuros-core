@@ -83,11 +83,10 @@ impl Blake3TwoBlockSchedule {
         }
 
         let mut bytes = [0u8; 128];
-        for block in 0..2 {
-            for word in 0..16 {
+        for (block, block_words) in self.block_words.iter().enumerate() {
+            for (word, block_word) in block_words.iter().enumerate() {
                 let offset = block * BLAKE3_BLOCK_BYTES + word * 4;
-                bytes[offset..offset + 4]
-                    .copy_from_slice(&self.block_words[block][word].to_le_bytes());
+                bytes[offset..offset + 4].copy_from_slice(&block_word.to_le_bytes());
             }
         }
         let used = self.message_len as usize;
