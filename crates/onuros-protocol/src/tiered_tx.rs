@@ -113,7 +113,7 @@ impl TieredPublicInputs {
         if bytes.len() < 4 + 1 + 32 + 1 + 1 + 16 {
             return Err("Buffer too short for tiered public inputs");
         }
-        if &bytes[0..4] != TIERED_TX_MAGIC {
+        if bytes[0..4] != TIERED_TX_MAGIC {
             return Err("Invalid tiered magic header");
         }
 
@@ -306,9 +306,19 @@ impl TieredTransaction {
             });
         }
 
-        // 3. Balance conservation check across all slots
-        let total_in: u64 = input_slots.iter().map(|s| s.note.value).sum();
-        let total_out: u64 = output_slots.iter().map(|s| s.note.value).sum();
+        // 3. Balance conservation check across all slots. Never use an
+        // unchecked iterator sum for consensus amounts: release-mode wrapping
+        // could otherwise turn an overflowing aggregate into a valid balance.
+        let total_in = input_slots.iter().try_fold(0u64, |total, slot| {
+            total
+                .checked_add(slot.note.value)
+                .ok_or("Input total overflow")
+        })?;
+        let total_out = output_slots.iter().try_fold(0u64, |total, slot| {
+            total
+                .checked_add(slot.note.value)
+                .ok_or("Output total overflow")
+        })?;
         let expected_in = total_out.checked_add(fee).ok_or("Balance overflow")?;
 
         if total_in != expected_in {
@@ -349,11 +359,27 @@ impl TieredTransaction {
         if self.output_slots.len() != self.public_inputs.tier.output_slots() {
             return Err("Output slot count mismatch");
         }
+        if self.public_inputs.nullifiers.len() != self.public_inputs.tier.input_slots() {
+            return Err("Public nullifier count mismatch");
+        }
+        if self.public_inputs.output_commitments.len() != self.public_inputs.tier.output_slots() {
+            return Err("Public output commitment count mismatch");
+        }
 
-        // Rule 2: Balance conservation
-        let total_in: u64 = self.input_slots.iter().map(|s| s.note.value).sum();
-        let total_out: u64 = self.output_slots.iter().map(|s| s.note.value).sum();
-        let expected_in = total_out.checked_add(self.public_inputs.fee).ok_or("Fee overflow")?;
+        // Rule 2: Balance conservation with checked aggregate arithmetic.
+        let total_in = self.input_slots.iter().try_fold(0u64, |total, slot| {
+            total
+                .checked_add(slot.note.value)
+                .ok_or("Input total overflow")
+        })?;
+        let total_out = self.output_slots.iter().try_fold(0u64, |total, slot| {
+            total
+                .checked_add(slot.note.value)
+                .ok_or("Output total overflow")
+        })?;
+        let expected_in = total_out
+            .checked_add(self.public_inputs.fee)
+            .ok_or("Fee overflow")?;
         if total_in != expected_in {
             return Err("Multi-slot balance conservation violation");
         }
@@ -417,6 +443,85 @@ mod tests {
     use crate::merkle::IncrementalMerkleTree;
 
     #[test]
+    fn rejects_amount_sum_overflow_during_creation() {
+        let mut rng = rand::rng();
+        let sender = MayoKeyPair::generate(&mut rng).expect("sender");
+        let recipient = MayoKeyPair::generate(&mut rng).expect("recipient");
+        let proof = MerkleProof {
+            leaf_index: 0,
+            siblings: [[0u8; 32]; crate::merkle::MERKLE_DEPTH],
+        };
+        let inputs = vec![
+            (
+                Note::new(sender.public_key.address(), u64::MAX, [1; 32]),
+                [3; 32],
+                proof.clone(),
+            ),
+            (
+                Note::new(sender.public_key.address(), 1, [2; 32]),
+                [4; 32],
+                proof,
+            ),
+        ];
+        let outputs = vec![(
+            Note::new(recipient.public_key.address(), 0, [5; 32]),
+            [0; 64],
+        )];
+        let result = TieredTransaction::create(
+            TransactionTier::Standard2x2,
+            &sender,
+            inputs,
+            outputs,
+            [0; 32],
+            0,
+            &mut rng,
+        );
+        assert!(result.is_err(), "overflowing input total must be rejected");
+    }
+
+    #[test]
+    fn verify_integrity_rejects_malformed_public_slot_counts_without_panicking() {
+        let mut rng = rand::rng();
+        let mut tree = IncrementalMerkleTree::new();
+        let sender = MayoKeyPair::generate(&mut rng).expect("sender");
+        let recipient = MayoKeyPair::generate(&mut rng).expect("recipient");
+        let input = Note::new(sender.public_key.address(), 100_000, [0x51; 32]);
+        let leaf = tree.append(input.commitment()).expect("append input note");
+        let anchor = tree.root();
+        let proof = tree.prove(leaf).expect("proof");
+        let output = Note::new(recipient.public_key.address(), 90_000, [0x52; 32]);
+        let mut tx = TieredTransaction::create(
+            TransactionTier::Standard2x2,
+            &sender,
+            vec![(input, [0x53; 32], proof)],
+            vec![(output, [0; 64])],
+            anchor,
+            10_000,
+            &mut rng,
+        )
+        .expect("valid tx");
+
+        tx.public_inputs.nullifiers.pop();
+        assert_eq!(
+            tx.verify_integrity(),
+            Err("Public nullifier count mismatch")
+        );
+        tx.public_inputs.nullifiers.push([0; 32]);
+
+        let mut bad_outputs = tx.clone();
+        bad_outputs.public_inputs.output_commitments.pop();
+        assert_eq!(
+            bad_outputs.verify_integrity(),
+            Err("Public output commitment count mismatch")
+        );
+
+        let mut overflowing = tx.clone();
+        overflowing.input_slots[0].note.value = u64::MAX;
+        overflowing.input_slots[1].note.value = 1;
+        assert_eq!(overflowing.verify_integrity(), Err("Input total overflow"));
+    }
+
+    #[test]
     fn test_standard_tier_2x2_lifecycle() {
         let mut rng = rand::rng();
         let mut tree = IncrementalMerkleTree::new();
@@ -426,7 +531,9 @@ mod tests {
 
         // Input note: 100,000 ONRS
         let in_note = Note::new(sender.public_key.address(), 100_000, [0x01; 32]);
-        let leaf = tree.append(in_note.commitment());
+        let leaf = tree
+            .append(in_note.commitment())
+            .expect("append input note");
         let anchor = tree.root();
         let proof = tree.prove(leaf).expect("proof");
 
@@ -452,7 +559,10 @@ mod tests {
 
         assert_eq!(tx.input_slots.len(), 2);
         assert_eq!(tx.output_slots.len(), 2);
-        assert!(tx.input_slots[1].is_dummy, "Unused input slot 1 must be padded with dummy");
+        assert!(
+            tx.input_slots[1].is_dummy,
+            "Unused input slot 1 must be padded with dummy"
+        );
         assert!(tx.verify_integrity().is_ok());
 
         // Test wire encoding/decoding roundtrip

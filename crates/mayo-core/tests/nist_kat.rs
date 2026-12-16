@@ -60,7 +60,10 @@ fn test_kat_multi_vector_stability() {
         let seed = [seed_byte; MAYO3_SECRET_KEY_BYTES];
         let kp = MayoKeyPair::from_seed(&seed).expect("keygen");
         let msg = format!("Onuros KAT Round {}", seed_byte);
-        let sig = kp.secret_key.sign_with_rng(&mut rng, msg.as_bytes()).expect("sign");
+        let sig = kp
+            .secret_key
+            .sign_with_rng(&mut rng, msg.as_bytes())
+            .expect("sign");
         assert_eq!(sig.as_bytes().len(), 681);
         assert!(kp.public_key.verify(msg.as_bytes(), &sig));
     }

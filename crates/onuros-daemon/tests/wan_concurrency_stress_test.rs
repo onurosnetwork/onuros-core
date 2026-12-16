@@ -1,11 +1,5 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use rand::RngExt;
-use std::sync::Arc;
-use std::time::Duration;
-use tempfile::tempdir;
-use tokio::sync::broadcast;
-use tower::ServiceExt;
 use onuros_daemon::{create_router, AppState, WsNotification};
 use onuros_node::block::{Block, BlockHeader};
 use onuros_node::mining::INITIAL_TARGET_BITS;
@@ -13,6 +7,12 @@ use onuros_node::mining_pool::TemplateManager;
 use onuros_node::Mempool;
 use onuros_protocol::{FuzzySyncQuery, Note, WormholePublicInputs};
 use onuros_storage::WormholeStore;
+use rand::RngExt;
+use std::sync::Arc;
+use std::time::Duration;
+use tempfile::tempdir;
+use tokio::sync::broadcast;
+use tower::ServiceExt;
 
 /// WAN Network Channel Simulator with configurable latency, jitter, and packet drop.
 struct SimulatedWanChannel {
@@ -106,8 +106,15 @@ async fn test_wan_high_concurrency_stress_and_soundness() {
     }
 
     // Attempt submitting solution for superseded version 0: MUST be rejected
-    let stale_res = template_mgr.submit_solution(v0, solved_old.header.nonce, onuros_protocol::Note::default());
-    assert!(stale_res.is_err(), "Superseded template solution must be rejected under rapid turnover");
+    let stale_res = template_mgr.submit_solution(
+        v0,
+        solved_old.header.nonce,
+        onuros_protocol::Note::default(),
+    );
+    assert!(
+        stale_res.is_err(),
+        "Superseded template solution must be rejected under rapid turnover"
+    );
 
     // =========================================================================
     // 2. 4 MB PAYLOAD CAP / DOS ENFORCEMENT
@@ -126,12 +133,8 @@ async fn test_wan_high_concurrency_stress_and_soundness() {
         .await
         .unwrap();
 
-    // Axum's DefaultBodyLimit rejects oversized request with 413 Payload Too Large
-    assert_eq!(
-        resp.status(),
-        StatusCode::PAYLOAD_TOO_LARGE,
-        "Over-4MB payload must be rejected with 413 Payload Too Large"
-    );
+    // The transaction route is intentionally unregistered until secure validation exists.
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
 
     // =========================================================================
     // 3. CONCURRENT FUZZY SCAN WITH WAN LATENCY & DECOY PADDING CHECK
@@ -163,7 +166,7 @@ async fn test_wan_high_concurrency_stress_and_soundness() {
 
     for h in scan_handles {
         if let Ok(Some(status)) = h.await {
-            assert_eq!(status, StatusCode::OK);
+            assert_eq!(status, StatusCode::NOT_FOUND);
         }
     }
 
@@ -187,7 +190,7 @@ async fn test_wan_high_concurrency_stress_and_soundness() {
             transactions_count: 1,
             aggregate_proof_hash: [1; 32],
             coinbase_commitment: [0u8; 32],
-                target_bits: INITIAL_TARGET_BITS,
+            target_bits: INITIAL_TARGET_BITS,
             nonce: 10,
         },
         public_inputs: vec![pi1],
@@ -202,15 +205,23 @@ async fn test_wan_high_concurrency_stress_and_soundness() {
             break;
         }
     }
-    assert!(delivered, "WAN packet transmission must succeed within retries");
+    assert!(
+        delivered,
+        "WAN packet transmission must succeed within retries"
+    );
 
-    store.commit_block(&block1).expect("commit block 1");
+    store
+        .commit_block_for_tests(&block1)
+        .expect("commit block 1");
     assert!(store.is_nullifier_spent(&nf_test).unwrap());
 
     // Execute atomic rollback to 0
     let rolled = store.rollback_to_height(0).expect("rollback");
     assert_eq!(rolled, 1);
-    assert!(!store.is_nullifier_spent(&nf_test).unwrap(), "Nullifier must be resurrected as unspent!");
+    assert!(
+        !store.is_nullifier_spent(&nf_test).unwrap(),
+        "Nullifier must be resurrected as unspent!"
+    );
 
     // =========================================================================
     // 5. REDB CRASH-RECOVERY AFTER SIMULATED ABRUPT TERMINATION (SIGKILL)
@@ -232,14 +243,16 @@ async fn test_wan_high_concurrency_stress_and_soundness() {
                     transactions_count: 0,
                     aggregate_proof_hash: [(h as u8); 32],
                     coinbase_commitment: [0u8; 32],
-                target_bits: INITIAL_TARGET_BITS,
+                    target_bits: INITIAL_TARGET_BITS,
                     nonce: h * 10,
                 },
                 public_inputs: Vec::new(),
                 aggregate_proof: vec![0],
             };
             prev = b.header.hash();
-            crash_store.commit_block(&b).expect("commit block");
+            crash_store
+                .commit_block_for_tests(&b)
+                .expect("commit block");
         }
         // Force-drop without calling sync or graceful shutdown (simulating SIGKILL)
         drop(crash_store);
@@ -249,8 +262,10 @@ async fn test_wan_high_concurrency_stress_and_soundness() {
     {
         let recovered_store = WormholeStore::open(&crash_db_path).expect("reopen recovered store");
         let tip = recovered_store.get_chain_tip().unwrap().unwrap();
-        assert_eq!(tip.0, 5, "Recovered redb database must maintain exact height 5 after abrupt crash");
+        assert_eq!(
+            tip.0, 5,
+            "Recovered redb database must maintain exact height 5 after abrupt crash"
+        );
         assert_eq!(recovered_store.get_note_count().unwrap(), 0);
     }
 }
-

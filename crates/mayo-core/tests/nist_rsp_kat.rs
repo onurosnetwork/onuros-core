@@ -199,7 +199,10 @@ fn test_nist_vector_batch_reproducibility() {
         let kp = MayoKeyPair::from_seed(&seed).expect("keygen");
         let msg = format!("Onuros KAT Deterministic Message Batch #{}", i);
         let mut rng = rand::rng();
-        let sig = kp.secret_key.sign_with_rng(&mut rng, msg.as_bytes()).expect("sign");
+        let sig = kp
+            .secret_key
+            .sign_with_rng(&mut rng, msg.as_bytes())
+            .expect("sign");
 
         assert_eq!(sig.as_bytes().len(), 681);
         assert!(kp.public_key.verify(msg.as_bytes(), &sig));

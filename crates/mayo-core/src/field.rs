@@ -2,7 +2,7 @@
 //!
 //! High-performance constant-time Galois field arithmetic for MAYO-3.
 
-use core::ops::{Add, AddAssign, Mul, MulAssign, Sub, SubAssign, Div, DivAssign, Neg};
+use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
 /// An element of the finite field GF(16), stored in the low 4 bits of a u8.
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -13,33 +13,6 @@ impl core::fmt::Debug for GF16 {
         write!(f, "GF16({:x})", self.0)
     }
 }
-
-/// Precomputed multiplication table for GF(16): (a * b)
-/// Generated using polynomial modulus x^4 + x + 1 (0x13).
-pub const MUL_TABLE: [[u8; 16]; 16] = [
-    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
-    [0, 2, 4, 6, 8, 10, 12, 14, 3, 1, 7, 5, 11, 9, 15, 13],
-    [0, 3, 6, 5, 12, 15, 10, 9, 11, 8, 13, 14, 7, 4, 1, 2],
-    [0, 4, 8, 12, 3, 7, 11, 15, 6, 2, 14, 10, 5, 1, 13, 9],
-    [0, 5, 10, 15, 7, 2, 13, 8, 14, 11, 4, 1, 9, 12, 3, 6],
-    [0, 6, 12, 10, 11, 13, 7, 1, 5, 3, 9, 15, 14, 8, 2, 4],
-    [0, 7, 14, 9, 15, 8, 1, 6, 13, 10, 3, 4, 2, 5, 12, 11],
-    [0, 8, 3, 11, 6, 14, 5, 13, 12, 4, 15, 7, 10, 2, 9, 1],
-    [0, 9, 1, 8, 2, 11, 3, 10, 4, 13, 5, 12, 6, 15, 7, 14],
-    [0, 10, 7, 13, 14, 4, 9, 3, 15, 5, 8, 2, 1, 11, 6, 12],
-    [0, 11, 5, 14, 10, 1, 15, 4, 7, 12, 2, 9, 13, 6, 8, 3],
-    [0, 12, 11, 7, 5, 9, 14, 2, 10, 6, 1, 13, 15, 3, 4, 8],
-    [0, 13, 9, 4, 1, 12, 8, 5, 2, 15, 11, 6, 3, 14, 10, 7],
-    [0, 14, 15, 1, 13, 3, 2, 12, 9, 7, 6, 8, 4, 10, 11, 5],
-    [0, 15, 13, 2, 9, 6, 4, 11, 1, 14, 12, 3, 8, 7, 5, 10],
-];
-
-/// Multiplicative inverse table for non-zero elements: a * INV_TABLE[a] = 1
-pub const INV_TABLE: [u8; 16] = [
-    0, // 0 has no inverse, mapped to 0
-    1, 9, 14, 13, 11, 7, 6, 15, 2, 12, 5, 10, 4, 3, 8,
-];
 
 impl GF16 {
     pub const ZERO: Self = Self(0);
@@ -60,20 +33,42 @@ impl GF16 {
         self.0 == 0
     }
 
-    /// Computes multiplicative inverse in GF(16)
+    /// Constant-time multiplication modulo x^4 + x + 1 (0x13).
     #[inline(always)]
-    pub const fn inv(self) -> Self {
-        Self(INV_TABLE[(self.0 & 0x0F) as usize])
+    fn mul_const_time(self, rhs: Self) -> Self {
+        let mut a = self.0 & 0x0F;
+        let mut b = rhs.0 & 0x0F;
+        let mut product = 0u8;
+        for _ in 0..4 {
+            let add_mask = 0u8.wrapping_sub(b & 1);
+            product ^= a & add_mask;
+            let high_bit = (a >> 3) & 1;
+            let reduction_mask = 0u8.wrapping_sub(high_bit);
+            a = ((a << 1) & 0x0F) ^ (0x03 & reduction_mask);
+            b >>= 1;
+        }
+        Self::new(product)
+    }
+
+    /// Multiplicative inverse using a fixed addition chain (a^14).
+    /// Zero maps to zero for API compatibility; callers must ensure non-zero input.
+    #[inline(always)]
+    pub fn inv(self) -> Self {
+        let x2 = self * self;
+        let x4 = x2 * x2;
+        let x8 = x4 * x4;
+        x8 * x4 * x2
     }
 
     /// Constant-time select: returns `a` if `choice == 1`, else `b`
     #[inline(always)]
     pub const fn select(a: Self, b: Self, choice: u8) -> Self {
-        let mask = (choice as i8).wrapping_neg() as u8;
+        let mask = 0u8.wrapping_sub(choice & 1);
         Self((a.0 & mask) | (b.0 & !mask))
     }
 }
 
+#[allow(clippy::suspicious_arithmetic_impl)]
 impl Add for GF16 {
     type Output = Self;
     #[inline(always)]
@@ -82,6 +77,7 @@ impl Add for GF16 {
     }
 }
 
+#[allow(clippy::suspicious_op_assign_impl)]
 impl AddAssign for GF16 {
     #[inline(always)]
     fn add_assign(&mut self, rhs: Self) {
@@ -89,6 +85,7 @@ impl AddAssign for GF16 {
     }
 }
 
+#[allow(clippy::suspicious_arithmetic_impl)]
 impl Sub for GF16 {
     type Output = Self;
     #[inline(always)]
@@ -97,6 +94,7 @@ impl Sub for GF16 {
     }
 }
 
+#[allow(clippy::suspicious_op_assign_impl)]
 impl SubAssign for GF16 {
     #[inline(always)]
     fn sub_assign(&mut self, rhs: Self) {
@@ -116,17 +114,18 @@ impl Mul for GF16 {
     type Output = Self;
     #[inline(always)]
     fn mul(self, rhs: Self) -> Self {
-        Self(MUL_TABLE[(self.0 & 0x0F) as usize][(rhs.0 & 0x0F) as usize])
+        self.mul_const_time(rhs)
     }
 }
 
 impl MulAssign for GF16 {
     #[inline(always)]
     fn mul_assign(&mut self, rhs: Self) {
-        self.0 = MUL_TABLE[(self.0 & 0x0F) as usize][(rhs.0 & 0x0F) as usize];
+        *self = *self * rhs;
     }
 }
 
+#[allow(clippy::suspicious_arithmetic_impl)]
 impl Div for GF16 {
     type Output = Self;
     #[inline(always)]
@@ -145,6 +144,31 @@ impl DivAssign for GF16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn reference_mul(mut a: u8, mut b: u8) -> u8 {
+        let mut product = 0u8;
+        for _ in 0..4 {
+            if (b & 1) != 0 {
+                product ^= a;
+            }
+            let high = a & 0x08;
+            a = (a << 1) & 0x0F;
+            if high != 0 {
+                a ^= 0x03;
+            }
+            b >>= 1;
+        }
+        product & 0x0F
+    }
+
+    #[test]
+    fn multiplication_matches_reference_for_all_field_elements() {
+        for a in 0..16 {
+            for b in 0..16 {
+                assert_eq!(GF16::new(a) * GF16::new(b), GF16::new(reference_mul(a, b)));
+            }
+        }
+    }
 
     #[test]
     fn test_addition_properties() {

@@ -32,7 +32,12 @@ impl Note {
         }
     }
 
-    pub fn with_timelock(owner: MayoAddress, value: u64, blinding: [u8; 32], unlock_timestamp: u64) -> Self {
+    pub fn with_timelock(
+        owner: MayoAddress,
+        value: u64,
+        blinding: [u8; 32],
+        unlock_timestamp: u64,
+    ) -> Self {
         Self {
             owner,
             value,
@@ -88,6 +93,10 @@ mod tests {
 
 impl Default for Note {
     fn default() -> Self {
-        Self::new(mayo_core::MayoAddress::from_raw_bytes([0u8; 32]), 0, [0u8; 32])
+        Self::new(
+            mayo_core::MayoAddress::from_raw_bytes([0u8; 32]),
+            0,
+            [0u8; 32],
+        )
     }
 }

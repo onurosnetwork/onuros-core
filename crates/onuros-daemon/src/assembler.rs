@@ -2,11 +2,11 @@
 
 use crate::circuit_prover::CircuitProver;
 use crate::types::{BlockResponse, WsNotification};
+use onuros_node::{Block, BlockHeader, Mempool};
+use onuros_storage::WormholeStore;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::broadcast;
-use onuros_node::{Block, BlockHeader, Mempool};
-use onuros_storage::WormholeStore;
 
 /// Service that coordinates transaction pooling, circuit assembly, and block commitment.
 pub struct BlockAssemblerService {
@@ -57,8 +57,9 @@ impl BlockAssemblerService {
             .as_secs();
 
         // 2. Invoke Plonky3 STARK circuit proof assembly
-        let aggregate_proof = CircuitProver::assemble_aggregate_stark_proof(next_height, &valid_txs)
-            .map_err(|e| format!("Circuit proof generation error: {e}"))?;
+        let aggregate_proof =
+            CircuitProver::assemble_aggregate_stark_proof(next_height, &valid_txs)
+                .map_err(|e| format!("Circuit proof generation error: {e}"))?;
 
         let mut proof_hasher = blake3::Hasher::new();
         proof_hasher.update(&aggregate_proof);
@@ -105,7 +106,10 @@ impl BlockAssemblerService {
     }
 
     /// Pulls transactions from mempool and generates a PoW BlockTemplate for miners.
-    pub fn produce_template(&self, max_txs: usize) -> Result<Option<onuros_node::BlockTemplate>, String> {
+    pub fn produce_template(
+        &self,
+        max_txs: usize,
+    ) -> Result<Option<onuros_node::BlockTemplate>, String> {
         let txs = self.mempool.drain_batch(max_txs);
         let mut valid_txs = Vec::with_capacity(txs.len());
 
@@ -129,8 +133,9 @@ impl BlockAssemblerService {
             .unwrap_or_default()
             .as_secs();
 
-        let aggregate_proof = CircuitProver::assemble_aggregate_stark_proof(next_height, &valid_txs)
-            .map_err(|e| format!("Circuit proof generation error: {e}"))?;
+        let aggregate_proof =
+            CircuitProver::assemble_aggregate_stark_proof(next_height, &valid_txs)
+                .map_err(|e| format!("Circuit proof generation error: {e}"))?;
 
         let mut proof_hasher = blake3::Hasher::new();
         proof_hasher.update(&aggregate_proof);
@@ -166,4 +171,3 @@ impl BlockAssemblerService {
         }))
     }
 }
-

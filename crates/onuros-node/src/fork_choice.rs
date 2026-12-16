@@ -1,16 +1,19 @@
 //! Canonical Fork Choice & Cumulative Work Chain Selection
 
 use crate::block::BlockHeader;
-use crate::mining::bits_to_target;
+use crate::mining::{bits_to_target, is_valid_compact_target};
 
 /// Computes the approximate 128-bit work represented by a difficulty target.
 pub fn target_to_work(target_bits: u32) -> u128 {
+    if !is_valid_compact_target(target_bits) {
+        return 0;
+    }
     let target = bits_to_target(target_bits);
     // Work = 2^256 / (target + 1)
     // Approximate by taking top 16 bytes:
     let mut top_val = 0u128;
-    for i in 0..16 {
-        top_val = (top_val << 8) | (target[i] as u128);
+    for byte in target.iter().take(16) {
+        top_val = (top_val << 8) | (*byte as u128);
     }
     if top_val == 0 {
         u128::MAX
@@ -35,6 +38,19 @@ impl ForkChoiceSelector {
         branch_current: &[BlockHeader],
         branch_candidate: &[BlockHeader],
     ) -> Result<bool, &'static str> {
+        if branch_current
+            .iter()
+            .any(|header| !is_valid_compact_target(header.target_bits))
+        {
+            return Err("Current branch contains an invalid compact PoW target");
+        }
+        if branch_candidate
+            .iter()
+            .any(|header| !is_valid_compact_target(header.target_bits))
+        {
+            return Err("Candidate branch contains an invalid compact PoW target");
+        }
+
         let depth = current_tip_height.saturating_sub(fork_height);
         if depth > MAX_REORG_DEPTH {
             return Err("Deep reorganization rejected: Reorg depth exceeds consensus finality limit (MAX_REORG_DEPTH = 100)");
@@ -45,8 +61,29 @@ impl ForkChoiceSelector {
 
     /// Compares two competing branches. Returns true if `branch_b` has strictly more cumulative work than `branch_a`.
     pub fn is_heavier(branch_a: &[BlockHeader], branch_b: &[BlockHeader]) -> bool {
-        let work_a: u128 = branch_a.iter().map(|h| target_to_work(h.target_bits)).sum();
-        let work_b: u128 = branch_b.iter().map(|h| target_to_work(h.target_bits)).sum();
+        if branch_b
+            .iter()
+            .any(|header| !is_valid_compact_target(header.target_bits))
+        {
+            return false;
+        }
+        if branch_a
+            .iter()
+            .any(|header| !is_valid_compact_target(header.target_bits))
+        {
+            return true;
+        }
+
+        let work_a = branch_a.iter().try_fold(0u128, |total, header| {
+            total.checked_add(target_to_work(header.target_bits))
+        });
+        let work_b = branch_b.iter().try_fold(0u128, |total, header| {
+            total.checked_add(target_to_work(header.target_bits))
+        });
+        let (Some(work_a), Some(work_b)) = (work_a, work_b) else {
+            // Never panic or choose a branch when the approximate accumulator overflows.
+            return false;
+        };
 
         if work_b > work_a {
             true
@@ -108,8 +145,40 @@ mod tests {
         let work_easy = target_to_work(header_easy.target_bits);
         let work_hard = target_to_work(header_hard.target_bits);
 
-        assert!(work_hard > work_easy, "Harder target must yield more cumulative work");
-        assert!(ForkChoiceSelector::is_heavier(&[header_easy.clone()], &[header_hard.clone()]));
+        assert!(
+            work_hard > work_easy,
+            "Harder target must yield more cumulative work"
+        );
+        assert!(ForkChoiceSelector::is_heavier(
+            &[header_easy.clone()],
+            &[header_hard.clone()]
+        ));
+    }
+
+    #[test]
+    fn invalid_compact_targets_never_gain_fork_choice_work() {
+        let valid = BlockHeader {
+            previous_hash: [0; 32],
+            height: 1,
+            timestamp: 1000,
+            state_root: [0; 32],
+            transactions_count: 0,
+            aggregate_proof_hash: [0; 32],
+            coinbase_commitment: [0; 32],
+            target_bits: 0x207fffff,
+            nonce: 0,
+        };
+        let invalid = BlockHeader {
+            target_bits: 0x2100ffff,
+            ..valid.clone()
+        };
+
+        assert_eq!(target_to_work(invalid.target_bits), 0);
+        assert!(!ForkChoiceSelector::is_heavier(
+            &[valid.clone()],
+            &[invalid.clone()]
+        ));
+        assert!(ForkChoiceSelector::is_heavier(&[invalid], &[valid]));
     }
 
     #[test]
@@ -138,7 +207,8 @@ mod tests {
         };
 
         // Reorg of 50 blocks (< 100) is permitted
-        let valid_reorg = ForkChoiceSelector::should_reorganize(150, 100, &[h_a.clone()], &[h_b.clone()]);
+        let valid_reorg =
+            ForkChoiceSelector::should_reorganize(150, 100, &[h_a.clone()], &[h_b.clone()]);
         assert!(valid_reorg.is_ok());
         assert!(valid_reorg.unwrap());
 

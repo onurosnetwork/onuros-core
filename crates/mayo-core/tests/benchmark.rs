@@ -25,7 +25,12 @@ fn bench_mayo3_performance() {
     let start_sign = Instant::now();
     let mut sig = None;
     for _ in 0..iters {
-        sig = Some(keypair.secret_key.sign_with_rng(&mut rng, message).expect("signing failed"));
+        sig = Some(
+            keypair
+                .secret_key
+                .sign_with_rng(&mut rng, message)
+                .expect("signing failed"),
+        );
     }
     let elapsed_sign = start_sign.elapsed();
     let avg_sign_ms = (elapsed_sign.as_secs_f64() * 1000.0) / (iters as f64);

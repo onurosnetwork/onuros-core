@@ -1,67 +1,27 @@
-# Security Policy: Onuros Network
+# Security Policy — Onuros Core
 
-The Onuros Network engineering team adheres to rigorous security and formal verification standards across all consensus, cryptographic, and network software. This document outlines our vulnerability disclosure policy, formal cryptographic security bounds, and audit practices.
+> **The current repository and its security-review branches are experimental. They are not approved for real funds or production consensus.**
 
----
+## Supported versions
 
-## Supported Versions
+No production release is currently declared supported by this repository. Draft security branches are review artifacts, not release candidates.
 
-| Version | Supported | Consensus Status | Cryptographic Signatures | STARK Prover |
-| :--- | :---: | :---: | :--- | :--- |
-| **`v0.1.x` (Devnet/Testnet)** | **Yes** | Public Testnet / Devnet Seed | MAYO-3 (NIST Level 3) | Plonky3 (KoalaBear) |
-| `< v0.1.0` | No | Deprecated Prototypes | Pre-MAYO / Legacy | Prototype Only |
+## Current security boundaries
 
----
+- Raw block commits fail closed; the test-only storage primitive is available only under the explicit `test-utils` feature.
+- The production consensus proof verifier is not implemented.
+- Block production, inbound P2P block acceptance, transaction submission, mining submission, and checkpoint verification are disabled or fail closed.
+- Recursive STARK checkpoint proving and verification are unavailable.
+- Existing AIR work is partial and does not prove complete transaction validity, note membership, ownership authorization, nullifier derivation, output openings, BLAKE3 relations, or state-root transitions.
+- The MAYO wrapper delegates to an upstream candidate implementation. It has not been independently audited as an Onuros production integration.
+- The test suite and CI are not a substitute for formal verification, side-channel analysis, fuzzing, or an independent cryptographic audit.
 
-## Reporting a Security Vulnerability
+## Reporting a vulnerability
 
-If you discover a potential vulnerability in Onuros Core, consensus rules, cryptographic circuits, or the web suite, please disclose it responsibly. **Do not create public GitHub issues for sensitive vulnerabilities.**
+Please do not publish exploitable details in public issues. Send a concise report to the project's security contact, `security@onuros.com`, if that address is monitored. Do not include real user secrets, private keys, or seed phrases in a report.
 
-* **Security Contact:** `security@onuros.com`
-* **Response Window:** Our security team acknowledges all vulnerability reports within **24 hours** and provides a technical remediation timeline within **72 hours**.
-* **Coordinated Disclosure:** We request that reporters maintain confidentiality until a patch has been released to network validators and node operators.
+There is no guaranteed response-time SLA or coordinated disclosure commitment published by this repository.
 
----
+## Responsible use
 
-## Cryptographic Guarantees & Threat Model
-
-### 1. Post-Quantum Signatures (MAYO-3)
-* **Standard:** NIST IR 8610 Round 3 candidate **MAYO-3** (UOV multivariate polynomial scheme).
-* **Security Level:** NIST Category 3 (equivalent to AES-192 in classical and quantum hardness).
-* **Side-Channel Protections:**
-  * Constant-time equality checks using `subtle::ConstantTimeEq` across all polynomial evaluations and signature checks to prevent timing attacks.
-  * Explicit memory zeroization via `zeroize::ZeroizeOnDrop` ensuring private keys and intermediate polynomial coefficients are scrubbed from RAM immediately after use.
-* **Upstream Implementation:** Cryptographic polynomial routines and constant-time linear algebra are delegated to the audited upstream `pq-mayo` (v0.6.0) crate. Deterministic sanity round-trip testing is maintained in `crates/mayo-core/tests/`.
-
-### 2. Zero-Knowledge STARKs & In-Circuit Formal Bounds
-* **Proof System:** Transparent, recursive Plonky3 STARKs over the **KoalaBear prime field** ($p = 2^{31} - 2^{24} + 1 = 2,130,706,433$).
-* **Finite-Field Overflow Protection:** Strict 29-bit range-check polynomial decomposition ($< 2^{29} < p/2$) is enforced across all balance calculations, eliminating finite-field wrap-around or negative-balance inflation attacks.
-* **Zero Trusted Setup:** Transparent polynomial commitments using FRI (Fast Reed-Solomon Interactive Oracle Proofs of Proximity) over field extensions achieving $> 100\text{ bits}$ of conjectured post-quantum soundness.
-
-### 3. Consensus & Finality Protections
-* **Reorganization Horizon (`MAX_REORG_DEPTH = 100`):** Blocks older than 100 blocks (~8.3 minutes) achieve irreversible consensus finality. Any incoming peer branch attempting to reorg deeper than 100 blocks is automatically rejected as invalid.
-* **Anti-Hijacking Coinbase Commitment:** Each block header binds the miner's personal coinbase note commitment in the 160-byte canonical header, preventing unauthorized proxy nodes from modifying block payouts.
-* **Anti-DDoS Mempool Fee:** A mandatory minimum fee of `0.001 ONRS` (100,000 atomic units) is enforced in $O(1)$ preflight filters before signature verification, preventing CPU and RAM exhaustion attacks.
-
----
-
-## Secure Installation & Verification
-
-For production environments, we recommend verifying cryptographic checksums or building from source:
-
-1. **Build from Source (Recommended for Auditors):**
-   ```bash
-   git clone https://github.com/onurosnetwork/onuros.git
-   cd onuros
-   cargo build --release -p onuros-daemon
-   ```
-
-2. **Published Binary SHA-256 Verification:**
-   Always verify the SHA-256 checksum of pre-compiled binaries before execution against the published hashes in our [Downloads Center](https://explorer.onuros.com).
-
-3. **Inspectable Installer Script:**
-   The automated quickstart script at `https://onuros.com/install.sh` can be reviewed before execution:
-   ```bash
-   curl -sSf https://onuros.com/install.sh | less
-   ```
-
+Do not deploy this code with real funds, expose it as a public consensus node, or rely on it for transaction validity or finality. Report security issues privately and include the affected commit, reproduction steps, and impact where possible.

@@ -4,13 +4,13 @@ use crate::codec::{decode_block, encode_block};
 use crate::schema::*;
 use crate::state_tree::PersistentMerkleTree;
 use crate::undo::BlockUndo;
+use onuros_node::{Block, BlockHeader};
+use onuros_protocol::MerkleProof;
 use redb::{Database, ReadableDatabase, ReadableTable};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use thiserror::Error;
-use onuros_node::{Block, BlockHeader};
-use onuros_protocol::MerkleProof;
 
 /// Maximum consensus reorganization depth (100 blocks = ~8.3 minutes).
 /// Blocks older than 100 blocks are considered finalized and cannot be rolled back.
@@ -63,7 +63,8 @@ impl WormholeStore {
 
     /// Creates an ephemeral database backed by temporary memory / storage.
     pub fn open_ephemeral() -> Result<Self, StorageError> {
-        let file = tempfile::NamedTempFile::new().map_err(|_| StorageError::Codec("Failed tempfile"))?;
+        let file =
+            tempfile::NamedTempFile::new().map_err(|_| StorageError::Codec("Failed tempfile"))?;
         let db = Database::create(file.path())?;
         Self::init_with_db(db)
     }
@@ -97,8 +98,38 @@ impl WormholeStore {
         })
     }
 
-    /// Atomically commits a new canonical block and updates all state indices in a single ACID transaction.
-    pub fn commit_block(&self, block: &Block) -> Result<(), StorageError> {
+    /// Test-fixture-only bypass for wallet/storage unit tests.
+    /// This is not part of the default feature set and must never be enabled in production builds.
+    #[cfg(feature = "test-utils")]
+    pub fn commit_test_block(&self, block: &Block) -> Result<(), StorageError> {
+        self.commit_block_inner(block)
+    }
+
+    /// Legacy raw block writes are permanently fail-closed.
+    pub fn commit_block(&self, _block: &Block) -> Result<(), StorageError> {
+        Err(StorageError::InconsistentState(
+            "raw block commits are disabled; a consensus-validated block is required",
+        ))
+    }
+
+    /// Commits only a block whose private validated wrapper was issued by the
+    /// sealed consensus validation boundary in onuros-node.
+    pub fn commit_validated_block(
+        &self,
+        validated: &onuros_node::ValidatedBlock,
+    ) -> Result<(), StorageError> {
+        self.commit_block_inner(validated.block())
+    }
+
+    /// Test-only fixture commit. This bypasses consensus validation and must
+    /// never be enabled in a production build.
+    #[cfg(feature = "test-utils")]
+    #[doc(hidden)]
+    pub fn commit_block_for_tests(&self, block: &Block) -> Result<(), StorageError> {
+        self.commit_block_inner(block)
+    }
+
+    fn commit_block_inner(&self, block: &Block) -> Result<(), StorageError> {
         let write_tx = self.db.begin_write()?;
         {
             let mut blocks_tab = write_tx.open_table(BLOCKS_TABLE)?;
@@ -150,7 +181,13 @@ impl WormholeStore {
 
             // 2. Verify no nullifiers were already spent (double-spend protection)
             let mut spent_nullifiers = Vec::with_capacity(block.public_inputs.len());
+            let mut block_nullifiers = HashSet::with_capacity(block.public_inputs.len());
             for pi in &block.public_inputs {
+                if !block_nullifiers.insert(pi.nullifier) {
+                    return Err(StorageError::InconsistentState(
+                        "duplicate nullifier within block",
+                    ));
+                }
                 if let Some(entry) = nullifiers_tab.get(&pi.nullifier)? {
                     return Err(StorageError::DoubleSpend(entry.value()));
                 }
@@ -217,8 +254,15 @@ impl WormholeStore {
             undo_tab.insert(block.header.height, undo_encoded.as_slice())?;
 
             // 8. Store 32-byte compact block filter for Zero-Scan oblivious wallet sync
-            let commitments: Vec<[u8; 32]> = block.public_inputs.iter().map(|pi| pi.output_commitment).collect();
-            let filter = onuros_protocol::CompactBlockFilter::build(&commitments, &block.header.coinbase_commitment);
+            let commitments: Vec<[u8; 32]> = block
+                .public_inputs
+                .iter()
+                .map(|pi| pi.output_commitment)
+                .collect();
+            let filter = onuros_protocol::CompactBlockFilter::build(
+                &commitments,
+                &block.header.coinbase_commitment,
+            );
             filters_tab.insert(block.header.height, &filter.bytes)?;
 
             // 9. Update chain metadata
@@ -289,7 +333,11 @@ impl WormholeStore {
             for h in (target_height + 1..=current_height).rev() {
                 let undo_bytes = match undo_tab.get(h)? {
                     Some(entry) => entry.value().to_vec(),
-                    None => return Err(StorageError::Rollback("Missing undo journal record for block")),
+                    None => {
+                        return Err(StorageError::Rollback(
+                            "Missing undo journal record for block",
+                        ))
+                    }
                 };
                 let undo = BlockUndo::decode(&undo_bytes).map_err(StorageError::Codec)?;
 
@@ -299,7 +347,9 @@ impl WormholeStore {
                 }
 
                 // 2. Remove appended note commitments
-                for leaf_idx in undo.start_leaf_index..(undo.start_leaf_index + undo.note_count_added) {
+                for leaf_idx in
+                    undo.start_leaf_index..(undo.start_leaf_index + undo.note_count_added)
+                {
                     leaves_tab.remove(leaf_idx)?;
                 }
 
@@ -323,10 +373,16 @@ impl WormholeStore {
                 undo_tab.remove(h)?;
 
                 // 6. Restore metadata to prior state of this block
-                meta_tab.insert(META_TIP_HEIGHT, &undo.prior_tip_height.to_le_bytes() as &[u8])?;
+                meta_tab.insert(
+                    META_TIP_HEIGHT,
+                    &undo.prior_tip_height.to_le_bytes() as &[u8],
+                )?;
                 meta_tab.insert(META_TIP_HASH, &undo.prior_tip_hash as &[u8])?;
                 meta_tab.insert(META_STATE_ROOT, &undo.prior_state_root as &[u8])?;
-                meta_tab.insert(META_NOTE_COUNT, &undo.prior_note_count.to_le_bytes() as &[u8])?;
+                meta_tab.insert(
+                    META_NOTE_COUNT,
+                    &undo.prior_note_count.to_le_bytes() as &[u8],
+                )?;
             }
 
             count_to_revert
@@ -406,7 +462,9 @@ impl WormholeStore {
     pub fn get_chain_tip(&self) -> Result<Option<(u64, [u8; 32])>, StorageError> {
         let read_tx = self.db.begin_read()?;
         let meta_tab = read_tx.open_table(METADATA_TABLE)?;
-        let tip = if let (Some(h_entry), Some(hash_entry)) = (meta_tab.get(META_TIP_HEIGHT)?, meta_tab.get(META_TIP_HASH)?) {
+        let tip = if let (Some(h_entry), Some(hash_entry)) =
+            (meta_tab.get(META_TIP_HEIGHT)?, meta_tab.get(META_TIP_HASH)?)
+        {
             let h_slice: &[u8] = h_entry.value();
             let mut h_bytes = [0u8; 8];
             h_bytes.copy_from_slice(h_slice);
@@ -492,12 +550,14 @@ impl WormholeStore {
 
         let current_tip = match self.get_chain_tip()? {
             Some((h, _)) => h,
-            None => return Ok(PruneReport {
-                cutoff_height: 0,
-                pruned_blocks_count: 0,
-                reclaimed_payloads: 0,
-                current_tip: 0,
-            }),
+            None => {
+                return Ok(PruneReport {
+                    cutoff_height: 0,
+                    pruned_blocks_count: 0,
+                    reclaimed_payloads: 0,
+                    current_tip: 0,
+                })
+            }
         };
 
         if current_tip <= keep_blocks {
@@ -539,7 +599,9 @@ impl WormholeStore {
                 };
 
                 if let Some(full_block) = block_to_prune {
-                    if !full_block.public_inputs.is_empty() || !full_block.aggregate_proof.is_empty() {
+                    if !full_block.public_inputs.is_empty()
+                        || !full_block.aggregate_proof.is_empty()
+                    {
                         reclaimed_payloads += full_block.public_inputs.len() as u64;
                         let pruned_block = Block {
                             header: full_block.header,
@@ -569,7 +631,11 @@ impl WormholeStore {
     }
 
     /// Commits a recursive Epoch STARK Proof covering a 100-block boundary.
-    pub fn commit_epoch_proof(&self, epoch_index: u64, proof_bytes: &[u8]) -> Result<(), StorageError> {
+    pub fn commit_epoch_proof(
+        &self,
+        epoch_index: u64,
+        proof_bytes: &[u8],
+    ) -> Result<(), StorageError> {
         let write_tx = self.db.begin_write()?;
         {
             let mut epoch_tab = write_tx.open_table(EPOCH_PROOFS_TABLE)?;
@@ -585,7 +651,9 @@ impl WormholeStore {
     pub fn get_epoch_proof(&self, epoch_index: u64) -> Result<Option<Vec<u8>>, StorageError> {
         let read_tx = self.db.begin_read()?;
         let epoch_tab = read_tx.open_table(EPOCH_PROOFS_TABLE)?;
-        let val = epoch_tab.get(epoch_index)?.map(|entry| entry.value().to_vec());
+        let val = epoch_tab
+            .get(epoch_index)?
+            .map(|entry| entry.value().to_vec());
         Ok(val)
     }
 
@@ -645,7 +713,10 @@ impl WormholeStore {
     }
 
     /// Looks up the Merkle leaf index of an existing note commitment.
-    pub fn get_leaf_index_by_commitment(&self, commitment: &[u8; 32]) -> Result<Option<u64>, StorageError> {
+    pub fn get_leaf_index_by_commitment(
+        &self,
+        commitment: &[u8; 32],
+    ) -> Result<Option<u64>, StorageError> {
         let read_tx = self.db.begin_read()?;
         let leaves_tab = read_tx.open_table(NOTE_LEAVES_TABLE)?;
         for entry in leaves_tab.iter()? {
@@ -659,7 +730,11 @@ impl WormholeStore {
 
     /// Fetches a batch of 32-byte compact block filters starting at `start_height`.
     /// Enables oblivious sub-second wallet synchronization without leaking addresses to the node.
-    pub fn get_block_filters(&self, start_height: u64, count: u64) -> Result<Vec<(u64, [u8; 32])>, StorageError> {
+    pub fn get_block_filters(
+        &self,
+        start_height: u64,
+        count: u64,
+    ) -> Result<Vec<(u64, [u8; 32])>, StorageError> {
         let read_tx = self.db.begin_read()?;
         let filters_tab = read_tx.open_table(COMPACT_FILTERS_TABLE)?;
         let mut result = Vec::with_capacity(count as usize);
@@ -683,6 +758,31 @@ mod tests {
     use super::*;
     use onuros_node::BlockHeader;
     use onuros_protocol::WormholePublicInputs;
+
+    #[test]
+    fn raw_block_commit_is_fail_closed() {
+        let store = WormholeStore::open_ephemeral().expect("open store");
+        let block = Block {
+            header: BlockHeader {
+                previous_hash: [0u8; 32],
+                height: 1,
+                timestamp: 1,
+                state_root: [0u8; 32],
+                transactions_count: 0,
+                aggregate_proof_hash: [0u8; 32],
+                coinbase_commitment: [0u8; 32],
+                target_bits: 0,
+                nonce: 0,
+            },
+            public_inputs: Vec::new(),
+            aggregate_proof: Vec::new(),
+        };
+        assert!(matches!(
+            store.commit_block(&block),
+            Err(StorageError::InconsistentState(_))
+        ));
+        assert_eq!(store.get_chain_tip().unwrap(), None);
+    }
 
     #[test]
     fn test_store_lifecycle() {
@@ -729,7 +829,7 @@ mod tests {
             aggregate_proof: vec![0xCA, 0xFE],
         };
 
-        store.commit_block(&block).expect("commit block");
+        store.commit_block_inner(&block).expect("commit block");
 
         // Verify state after commit
         assert_eq!(store.get_note_count().unwrap(), 2);
@@ -780,7 +880,7 @@ mod tests {
             aggregate_proof: vec![0xBA, 0xBE],
         };
 
-        let err = store.commit_block(&hostile_block);
+        let err = store.commit_block_inner(&hostile_block);
         assert!(matches!(err, Err(StorageError::DoubleSpend(1))));
     }
 
@@ -816,7 +916,7 @@ mod tests {
                 public_inputs: vec![pi],
                 aggregate_proof: vec![0xEE; 1000],
             };
-            store.commit_block(&block).expect("commit block");
+            store.commit_block_inner(&block).expect("commit block");
             prev_hash = header.hash();
             current_root = store.get_state_root().unwrap();
         }
@@ -883,7 +983,7 @@ mod tests {
                 public_inputs: vec![pi],
                 aggregate_proof: vec![0xFE; 44_800], // 44.8 KB proof per block
             };
-            store.commit_block(&block).expect("commit block");
+            store.commit_block_inner(&block).expect("commit block");
             prev_hash = header.hash();
             current_root = store.get_state_root().unwrap();
         }
@@ -894,25 +994,38 @@ mod tests {
 
         // Commit 1 single recursive Epoch Proof for Epoch 1 covering blocks 1..=10
         let recursive_epoch_proof = vec![0xAA; 44_800];
-        store.commit_epoch_proof(1, &recursive_epoch_proof).expect("commit epoch proof");
+        store
+            .commit_epoch_proof(1, &recursive_epoch_proof)
+            .expect("commit epoch proof");
 
         // Verify epoch proof was committed and indexed
-        let fetched_epoch_proof = store.get_epoch_proof(1).unwrap().expect("fetched epoch proof");
+        let fetched_epoch_proof = store
+            .get_epoch_proof(1)
+            .unwrap()
+            .expect("fetched epoch proof");
         assert_eq!(fetched_epoch_proof.len(), 44_800);
         assert_eq!(store.get_last_epoch().unwrap(), 1);
 
         // Compress intermediate proofs for blocks 1..10 (purges individual proofs 1..=9)
-        let compressed_count = store.compress_epoch_intermediate_proofs(1, 10).expect("compress");
+        let compressed_count = store
+            .compress_epoch_intermediate_proofs(1, 10)
+            .expect("compress");
         assert_eq!(compressed_count, 9);
 
         // Verify intermediate block #5 has 0-byte proof now (purged)
         let b5_after = store.get_block_by_height(5).unwrap().expect("b5 after");
-        assert_eq!(b5_after.aggregate_proof.len(), 0, "Intermediate proof must be purged!");
-        assert_eq!(b5_after.header.height, 5, "Canonical header must remain intact");
+        assert_eq!(
+            b5_after.aggregate_proof.len(),
+            0,
+            "Intermediate proof must be purged!"
+        );
+        assert_eq!(
+            b5_after.header.height, 5,
+            "Canonical header must remain intact"
+        );
 
         // Block #10 at the epoch boundary still retains its proof or can be retrieved via get_epoch_proof(1)
         let b10 = store.get_block_by_height(10).unwrap().expect("b10");
         assert_eq!(b10.header.height, 10);
     }
 }
-

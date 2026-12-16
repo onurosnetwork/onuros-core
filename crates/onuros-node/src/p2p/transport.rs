@@ -40,6 +40,14 @@ pub async fn write_p2p_message<W: AsyncWriteExt + Unpin>(
     Ok(())
 }
 
+/// Callback bundle for messages received over a P2P connection.
+#[derive(Clone)]
+pub struct P2pCallbacks {
+    pub on_block_received: Arc<dyn Fn(Vec<u8>) -> bool + Send + Sync>,
+    pub on_get_blocks: Arc<dyn Fn(u64, u32) -> Vec<Vec<u8>> + Send + Sync>,
+    pub on_tx_received: Arc<dyn Fn(Vec<u8>) -> bool + Send + Sync>,
+}
+
 /// Handles a bidirectional P2P connection lifecycle over an active TCP stream.
 pub async fn handle_p2p_connection(
     stream: TcpStream,
@@ -47,9 +55,7 @@ pub async fn handle_p2p_connection(
     local_node_id: String,
     local_tip: (u64, [u8; 32]),
     network: Arc<NetworkService>,
-    on_block_received: Arc<dyn Fn(Vec<u8>) -> bool + Send + Sync>,
-    on_get_blocks: Arc<dyn Fn(u64, u32) -> Vec<Vec<u8>> + Send + Sync>,
-    on_tx_received: Arc<dyn Fn(Vec<u8>) -> bool + Send + Sync>,
+    callbacks: P2pCallbacks,
 ) -> Result<(), std::io::Error> {
     let (mut reader, mut writer) = stream.into_split();
 
@@ -83,7 +89,9 @@ pub async fn handle_p2p_connection(
         }
     };
 
-    let _ = network.peer_manager.update_peer(&peer_addr, peer_height, peer_hash);
+    let _ = network
+        .peer_manager
+        .update_peer(&peer_addr, peer_height, peer_hash);
 
     // 3. Register Outbound Channel
     let (outbound_tx, mut outbound_rx) = mpsc::unbounded_channel::<P2pMessage>();
@@ -114,7 +122,7 @@ pub async fn handle_p2p_connection(
                 start_height,
                 max_count,
             } => {
-                let blocks = on_get_blocks(start_height, max_count);
+                let blocks = (callbacks.on_get_blocks)(start_height, max_count);
                 let resp = P2pMessage::BlocksResponse {
                     blocks_payload: blocks,
                 };
@@ -122,18 +130,18 @@ pub async fn handle_p2p_connection(
             }
             P2pMessage::BlocksResponse { blocks_payload } => {
                 for payload in blocks_payload {
-                    on_block_received(payload);
+                    (callbacks.on_block_received)(payload);
                 }
             }
             P2pMessage::BroadcastBlock { block_bytes } => {
-                let is_new = on_block_received(block_bytes.clone());
+                let is_new = (callbacks.on_block_received)(block_bytes.clone());
                 if is_new {
                     // Gossip to other connected peers
                     network.broadcast_block(block_bytes);
                 }
             }
             P2pMessage::BroadcastTx { tx_bytes } => {
-                let is_new = on_tx_received(tx_bytes.clone());
+                let is_new = (callbacks.on_tx_received)(tx_bytes.clone());
                 if is_new {
                     network.broadcast_tx(tx_bytes);
                 }
@@ -157,15 +165,18 @@ pub async fn start_p2p_listener(
     on_tx_received: Arc<dyn Fn(Vec<u8>) -> bool + Send + Sync>,
 ) -> Result<(), std::io::Error> {
     let listener = TcpListener::bind(bind_addr).await?;
+    let callbacks = P2pCallbacks {
+        on_block_received,
+        on_get_blocks,
+        on_tx_received,
+    };
     tokio::spawn(async move {
         while let Ok((stream, addr)) = listener.accept().await {
             let peer_addr = addr.to_string();
             let net = network.clone();
             let node_id = local_node_id.clone();
             let tip = local_tip_getter();
-            let block_rx = on_block_received.clone();
-            let get_bl = on_get_blocks.clone();
-            let tx_rx = on_tx_received.clone();
+            let connection_callbacks = callbacks.clone();
 
             tokio::spawn(async move {
                 let _ = handle_p2p_connection(
@@ -174,9 +185,7 @@ pub async fn start_p2p_listener(
                     node_id,
                     tip,
                     net,
-                    block_rx,
-                    get_bl,
-                    tx_rx,
+                    connection_callbacks,
                 )
                 .await;
             });
@@ -195,6 +204,11 @@ pub fn spawn_outbound_peer_worker(
     on_get_blocks: Arc<dyn Fn(u64, u32) -> Vec<Vec<u8>> + Send + Sync>,
     on_tx_received: Arc<dyn Fn(Vec<u8>) -> bool + Send + Sync>,
 ) {
+    let callbacks = P2pCallbacks {
+        on_block_received,
+        on_get_blocks,
+        on_tx_received,
+    };
     tokio::spawn(async move {
         loop {
             if let Ok(stream) = TcpStream::connect(&peer_addr).await {
@@ -205,9 +219,7 @@ pub fn spawn_outbound_peer_worker(
                     local_node_id.clone(),
                     tip,
                     network.clone(),
-                    on_block_received.clone(),
-                    on_get_blocks.clone(),
-                    on_tx_received.clone(),
+                    callbacks.clone(),
                 )
                 .await;
             }

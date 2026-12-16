@@ -13,9 +13,14 @@ pub const BITS_PER_VAL: usize = BITS_LO + BITS_HI; // 29 bits total (< 2^29 = 53
 pub const TOTAL_RANGE_BITS: usize = BITS_PER_VAL * 3; // 29 * 3 = 87 bits
 pub const WORMHOLE_AIR_WIDTH: usize = WORMHOLE_AIR_BASE_COLS + TOTAL_RANGE_BITS; // 11 + 87 = 98 columns
 
-pub const MULTI_SLOT_BASE_COLS: usize = 8;
-pub const MULTI_SLOT_RANGE_BITS: usize = BITS_PER_VAL * 2; // 29 in + 29 out = 58 bits
-pub const MULTI_SLOT_AIR_WIDTH: usize = MULTI_SLOT_BASE_COLS + MULTI_SLOT_RANGE_BITS; // 8 + 58 = 66 columns
+pub const MULTI_SLOT_BASE_COLS: usize = 9;
+pub const MULTI_SLOT_RANGE_BITS: usize = BITS_PER_VAL * 5; // input, output, fee, cumulative input, cumulative output
+pub const MULTI_SLOT_STATEMENT_LIMBS: usize = crate::statement::TIERED_PUBLIC_STATEMENT_LIMBS;
+pub const MULTI_SLOT_STATEMENT_BITS: usize = MULTI_SLOT_STATEMENT_LIMBS * 16;
+pub const MULTI_SLOT_STATEMENT_START: usize = MULTI_SLOT_BASE_COLS + MULTI_SLOT_RANGE_BITS;
+pub const MULTI_SLOT_STATEMENT_BITS_START: usize =
+    MULTI_SLOT_STATEMENT_START + MULTI_SLOT_STATEMENT_LIMBS;
+pub const MULTI_SLOT_AIR_WIDTH: usize = MULTI_SLOT_STATEMENT_BITS_START + MULTI_SLOT_STATEMENT_BITS; // 3928 columns
 
 /// Reconstructs a field expression from an array of boolean bit variables.
 pub fn reconstruct_bits<AB: AirBuilder>(bits: &[AB::Var]) -> AB::Expr {
@@ -26,7 +31,7 @@ pub fn reconstruct_bits<AB: AirBuilder>(bits: &[AB::Var]) -> AB::Expr {
         })
 }
 
-/// AIR for Wormhole State Transitions (Balance & Range Proofs)
+/// Experimental balance/range subcircuit only; it does not prove note membership, ownership, nullifier derivation, or state-root updates. Not a complete transaction-validity proof.
 pub struct WormholeTransitionAir;
 
 impl<F> BaseAir<F> for WormholeTransitionAir {
@@ -89,7 +94,7 @@ impl<AB: AirBuilder> Air<AB> for WormholeTransitionAir {
     }
 }
 
-/// AIR for Multi-Input / Multi-Output (M-in / N-out) Tiered Shielded Transactions.
+/// Experimental M-in/N-out balance subcircuit. It is not a complete transaction-validity proof and is not enabled for consensus.
 ///
 /// Features:
 /// - Supports 2x2, 4x8, and arbitrary multi-slot transactions via linked row accumulation.
@@ -102,6 +107,11 @@ impl<F> BaseAir<F> for MultiSlotTransitionAir {
     fn width(&self) -> usize {
         MULTI_SLOT_AIR_WIDTH
     }
+
+    /// Fixed-shape 222-limb tiered statement (version, domain, tier, anchor, slots, fee, flags).
+    fn num_public_values(&self) -> usize {
+        MULTI_SLOT_STATEMENT_LIMBS
+    }
 }
 
 impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
@@ -113,22 +123,40 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         let in_val = local[0];
         let out_val = local[1];
         let fee = local[2];
-        let acc = local[3];
-        let is_active = local[4];
-        let is_final = local[5];
-        let in_is_dummy = local[6];
-        let out_is_dummy = local[7];
+        let input_total = local[3];
+        let output_total = local[4];
+        let is_active = local[5];
+        let is_final = local[6];
+        let in_is_dummy = local[7];
+        let out_is_dummy = local[8];
+        let public_values: [AB::PublicVar; MULTI_SLOT_STATEMENT_LIMBS] =
+            core::array::from_fn(|i| builder.public_values()[i]);
 
-        let next_acc = next[3];
-
-        // 1. Boolean flags
+        // 1. Boolean flags and canonical inactive rows.
         builder.assert_bool(is_active);
         builder.assert_bool(is_final);
         builder.assert_bool(in_is_dummy);
         builder.assert_bool(out_is_dummy);
+        // Padding must be the all-zero row. Otherwise an inactive row could
+        // carry unconstrained values that later circuits might accidentally use.
+        for (column, value) in local.iter().enumerate() {
+            if column != 5 {
+                builder
+                    .when(AB::Expr::ONE - is_active.into())
+                    .assert_eq(*value, AB::Expr::ZERO);
+            }
+        }
+        // The first row must start the transaction; inactive padding is a
+        // suffix and can never be followed by another active slot.
+        builder.when_first_row().assert_eq(is_active, AB::Expr::ONE);
+        builder.when_first_row().assert_eq(input_total, in_val);
+        builder.when_first_row().assert_eq(output_total, out_val);
+        builder.when(is_final).assert_eq(is_active, AB::Expr::ONE);
 
-        // 2. Range decomposition: 58 boolean bits (29 in + 29 out)
-        let bit_cols = &local[MULTI_SLOT_BASE_COLS..MULTI_SLOT_AIR_WIDTH];
+        // 2. Range decomposition: five 29-bit values (inputs, outputs, fee,
+        // cumulative inputs, cumulative outputs). The cumulative totals prevent
+        // modular wraparound when many individually-valid notes are combined.
+        let bit_cols = &local[MULTI_SLOT_BASE_COLS..MULTI_SLOT_BASE_COLS + MULTI_SLOT_RANGE_BITS];
         for &bit in bit_cols {
             builder.assert_bool(bit);
         }
@@ -143,24 +171,138 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         let recon_out = recon_out_lo + recon_out_hi * AB::Expr::from_u32(1 << 15);
         builder.assert_eq(out_val, recon_out);
 
-        // 3. Dummy slot value checks: Dummy slots MUST have 0 value
-        builder.when(in_is_dummy).assert_eq(in_val, AB::Expr::ZERO);
-        builder.when(out_is_dummy).assert_eq(out_val, AB::Expr::ZERO);
+        let recon_fee_lo = reconstruct_bits::<AB>(&bit_cols[58..73]);
+        let recon_fee_hi = reconstruct_bits::<AB>(&bit_cols[73..87]);
+        let recon_fee = recon_fee_lo + recon_fee_hi * AB::Expr::from_u32(1 << 15);
+        builder.assert_eq(fee, recon_fee);
 
-        // 4. Accumulator transitions:
-        // When not final: next_acc == acc + in_val - out_val
+        let recon_input_total_lo = reconstruct_bits::<AB>(&bit_cols[87..102]);
+        let recon_input_total_hi = reconstruct_bits::<AB>(&bit_cols[102..116]);
+        let recon_input_total =
+            recon_input_total_lo + recon_input_total_hi * AB::Expr::from_u32(1 << 15);
+        builder.assert_eq(input_total, recon_input_total);
+
+        let recon_output_total_lo = reconstruct_bits::<AB>(&bit_cols[116..131]);
+        let recon_output_total_hi = reconstruct_bits::<AB>(&bit_cols[131..145]);
+        let recon_output_total =
+            recon_output_total_lo + recon_output_total_hi * AB::Expr::from_u32(1 << 15);
+        builder.assert_eq(output_total, recon_output_total);
+
+        // 3. Bind every canonical public-statement limb to the verifier's
+        // public values and prove each limb is a canonical u16 (16 boolean bits).
+        let statement = &local[MULTI_SLOT_STATEMENT_START..MULTI_SLOT_STATEMENT_BITS_START];
+        let statement_bits = &local[MULTI_SLOT_STATEMENT_BITS_START..MULTI_SLOT_AIR_WIDTH];
+        for (i, (&limb, &public_value)) in statement.iter().zip(public_values.iter()).enumerate() {
+            let limb_bits = &statement_bits[i * 16..(i + 1) * 16];
+            for &bit in limb_bits {
+                builder.assert_bool(bit);
+            }
+            builder.assert_eq(limb, reconstruct_bits::<AB>(limb_bits));
+            builder.when(is_active).assert_eq(limb, public_value);
+        }
+
+        // Tiered ABI layout: version [0], domain [1..5], tier [5],
+        // anchor [6..22], 4 nullifiers [22..86], 8 commitments [86..214],
+        // fee [214..218], flags [218..222]. The circuit fee is 29-bit.
+        builder
+            .when(is_active)
+            .assert_eq(public_values[0], AB::Expr::ONE);
+        builder
+            .when(is_active)
+            .assert_eq(public_values[1], AB::Expr::from_u32(0x4E4F));
+        builder
+            .when(is_active)
+            .assert_eq(public_values[2], AB::Expr::from_u32(0x5352));
+        builder
+            .when(is_active)
+            .assert_eq(public_values[3], AB::Expr::from_u32(0x5250));
+        builder
+            .when(is_active)
+            .assert_eq(public_values[4], AB::Expr::from_u32(0x464F));
+        let tier = public_values[5].into();
+        builder
+            .when(is_active)
+            .assert_zero((tier.clone() - AB::Expr::ONE) * (tier.clone() - AB::Expr::from_u32(2)));
+        let standard_tier = AB::Expr::from_u32(2) - tier;
+        for index in (54..86).chain(118..214) {
+            builder
+                .when(is_active)
+                .when(standard_tier.clone())
+                .assert_eq(public_values[index], AB::Expr::ZERO);
+        }
+        builder
+            .when(is_active)
+            .assert_eq(public_values[216], AB::Expr::ZERO);
+        builder
+            .when(is_active)
+            .assert_eq(public_values[217], AB::Expr::ZERO);
+        for bit in 13..16 {
+            builder
+                .when(is_active)
+                .assert_eq(statement_bits[215 * 16 + bit], AB::Expr::ZERO);
+        }
+        let public_fee =
+            public_values[214].into() + public_values[215].into() * AB::Expr::from_u32(1 << 16);
+
+        // 4. Dummy slot value checks: Dummy slots MUST have 0 value
+        builder.when(in_is_dummy).assert_eq(in_val, AB::Expr::ZERO);
+        builder
+            .when(out_is_dummy)
+            .assert_eq(out_val, AB::Expr::ZERO);
+
+        // 4. Accumulator transitions and row sequencing.
+        // Every active non-final slot must be followed by another active slot;
+        // every final slot must be followed by canonical inactive padding.
         let not_final = AB::Expr::ONE - is_final.into();
         builder
             .when_transition()
             .when(is_active)
-            .when(not_final)
-            .assert_eq(next_acc, acc + in_val - out_val);
+            .when(not_final.clone())
+            .assert_eq(next[5], AB::Expr::ONE);
+        builder
+            .when_transition()
+            .when(is_active)
+            .when(is_final)
+            .assert_eq(next[5], AB::Expr::ZERO);
+        builder
+            .when_transition()
+            .when(AB::Expr::ONE - is_active.into())
+            .assert_eq(next[5], AB::Expr::ZERO);
 
-        // When final: current balance must equal fee
+        // The final active row must be the last row of the trace.
+        builder
+            .when_last_row()
+            .when(is_active)
+            .assert_eq(is_final, AB::Expr::ONE);
+
+        // Fee is bound to the 29-bit fee reconstructed from public ABI limbs.
+        builder.when(is_active).assert_eq(fee, public_fee);
+        builder
+            .when_transition()
+            .when(is_active)
+            .when(not_final.clone())
+            .assert_eq(next[2], fee);
+
+        // Cumulative input/output totals advance independently. Each total is
+        // range-checked to 29 bits on every row, so neither sum can wrap modulo
+        // the KoalaBear field before the final equality is checked.
+        builder
+            .when_transition()
+            .when(is_active)
+            .when(not_final.clone())
+            .assert_eq(next[3], input_total + next[0]);
+        builder
+            .when_transition()
+            .when(is_active)
+            .when(not_final)
+            .assert_eq(next[4], output_total + next[1]);
+
+        // Final cumulative values satisfy exact conservation. Both sides are
+        // below 2^30, which is less than the KoalaBear modulus.
         builder
             .when(is_active)
             .when(is_final)
-            .assert_eq(acc + in_val - out_val, fee);
+            .assert_eq(input_total, output_total + fee);
     }
 }
 
@@ -171,7 +313,13 @@ mod tests {
 
     #[test]
     fn test_air_widths() {
-        assert_eq!(BaseAir::<KoalaBear>::width(&WormholeTransitionAir), WORMHOLE_AIR_WIDTH);
-        assert_eq!(BaseAir::<KoalaBear>::width(&MultiSlotTransitionAir), MULTI_SLOT_AIR_WIDTH);
+        assert_eq!(
+            BaseAir::<KoalaBear>::width(&WormholeTransitionAir),
+            WORMHOLE_AIR_WIDTH
+        );
+        assert_eq!(
+            BaseAir::<KoalaBear>::width(&MultiSlotTransitionAir),
+            MULTI_SLOT_AIR_WIDTH
+        );
     }
 }

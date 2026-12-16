@@ -33,16 +33,25 @@ mod tests {
         assert_eq!(address.as_bytes().len(), 32);
 
         let message = b"Wormhole Transaction Transfer 50 ONRS to Alice";
-        let signature = keypair.secret_key.sign_with_rng(&mut rng, message).expect("Signing should succeed");
+        let signature = keypair
+            .secret_key
+            .sign_with_rng(&mut rng, message)
+            .expect("Signing should succeed");
 
         assert_eq!(signature.as_bytes().len(), MAYO3_SIGNATURE_BYTES);
 
         // Verification must succeed for valid message
-        assert!(keypair.public_key.verify(message, &signature), "Signature verification must succeed");
+        assert!(
+            keypair.public_key.verify(message, &signature),
+            "Signature verification must succeed"
+        );
 
         // Verification must fail for tampered message
         let tampered_message = b"Wormhole Transaction Transfer 5000 ONRS to Eve";
-        assert!(!keypair.public_key.verify(tampered_message, &signature), "Tampered message must be rejected");
+        assert!(
+            !keypair.public_key.verify(tampered_message, &signature),
+            "Tampered message must be rejected"
+        );
     }
 
     #[test]
@@ -55,7 +64,10 @@ mod tests {
         assert_eq!(keypair.public_key.as_bytes(), decoded_pk.as_bytes());
 
         let message = b"Serialization verification test";
-        let signature = keypair.secret_key.sign_with_rng(&mut rng, message).expect("Signing should succeed");
+        let signature = keypair
+            .secret_key
+            .sign_with_rng(&mut rng, message)
+            .expect("Signing should succeed");
 
         let sig_bytes = signature.as_bytes();
         let decoded_sig = MayoSignature::from_bytes(sig_bytes).expect("Sig decode should succeed");

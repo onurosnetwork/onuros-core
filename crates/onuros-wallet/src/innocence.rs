@@ -6,8 +6,10 @@
 
 use crate::account::WalletAccount;
 use crate::sync::TrackedNote;
+use onuros_protocol::{
+    AuditorScope, InnocenceArtifact, InnocenceStatement, InnocenceWitness, MerkleProof,
+};
 use serde_json;
-use onuros_protocol::{AuditorScope, InnocenceArtifact, InnocenceStatement, InnocenceWitness, MerkleProof};
 
 pub const INNOCENCE_PROOF_MAGIC: &[u8; 8] = b"ONRS_INN";
 
@@ -151,7 +153,9 @@ mod tests {
 
         let mut chain_tree = IncrementalMerkleTree::new();
         let note = onuros_protocol::Note::new(account.address(), note_value, blinding);
-        let leaf = chain_tree.append(note.commitment());
+        let leaf = chain_tree
+            .append(note.commitment())
+            .expect("append chain note");
         let chain_anchor = chain_tree.root();
         let chain_proof = chain_tree.prove(leaf).expect("chain proof");
 
@@ -159,7 +163,9 @@ mod tests {
 
         // 3. Simulate an approved Association Set (Privacy Pool of clean deposits)
         let mut asp_tree = IncrementalMerkleTree::new();
-        let asp_leaf = asp_tree.append(note.commitment());
+        let asp_leaf = asp_tree
+            .append(note.commitment())
+            .expect("append association note");
         let asp_root = asp_tree.root();
         let asp_proof = asp_tree.prove(asp_leaf).expect("asp proof");
 
@@ -207,4 +213,3 @@ mod tests {
         assert!(verify_innocence_proof(&imported, &scope, unapproved_asp_root).is_err());
     }
 }
-

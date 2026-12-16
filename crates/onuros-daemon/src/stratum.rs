@@ -231,7 +231,10 @@ impl StratumServer {
                     // Random deterministic blinding per submission
                     let blinding = *blake3::hash(&nonce.to_le_bytes()).as_bytes();
 
-                    match self.mini_pool.submit_share(version, nonce, miner_addr, blinding) {
+                    match self
+                        .mini_pool
+                        .submit_share(version, nonce, miner_addr, blinding)
+                    {
                         Ok(ShareResult::ShareAccepted { .. }) => {
                             let res = StratumResponse {
                                 id: req.id,
