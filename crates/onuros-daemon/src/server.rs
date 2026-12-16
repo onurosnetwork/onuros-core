@@ -72,8 +72,6 @@ pub fn create_router(state: AppState) -> Router {
         .route("/v1/chain/checkpoint/verify", post(verify_checkpoint_route))
         .route("/v1/chain/epoch/{epoch_index}", get(get_epoch_proof_route))
         .route("/v1/chain/prune/status", get(get_prune_status))
-        .route("/v1/chain/filters", get(get_block_filters_route))
-        .route("/v1/mining/work", get(get_mining_work))
         .route("/v1/mining/pool/stats", get(get_pool_stats_route))
         .route("/v1/network/stats", get(get_network_stats_route))
         .route("/v1/ws", get(websocket_handler))
@@ -648,6 +646,7 @@ async fn get_prune_status(
 }
 
 /// GET /v1/chain/filters?start={h}&count={N}
+#[allow(dead_code)] // Disconnected: private filters / validated mining templates are not implemented.
 async fn get_block_filters_route(
     State(state): State<AppState>,
     axum::extract::Query(params): axum::extract::Query<std::collections::HashMap<String, String>>,
@@ -776,6 +775,7 @@ async fn handle_websocket_connection(
 }
 
 /// GET /v1/mining/work
+#[allow(dead_code)] // Disconnected: private filters / validated mining templates are not implemented.
 async fn get_mining_work(
     State(state): State<AppState>,
     axum::extract::Query(params): axum::extract::Query<std::collections::HashMap<String, String>>,
