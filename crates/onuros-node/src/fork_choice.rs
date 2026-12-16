@@ -166,7 +166,10 @@ mod tests {
         };
 
         assert_eq!(target_to_work(invalid.target_bits), 0);
-        assert!(!ForkChoiceSelector::is_heavier(&[valid.clone()], &[invalid.clone()]));
+        assert!(!ForkChoiceSelector::is_heavier(
+            &[valid.clone()],
+            &[invalid.clone()]
+        ));
         assert!(ForkChoiceSelector::is_heavier(&[invalid], &[valid]));
     }
 
