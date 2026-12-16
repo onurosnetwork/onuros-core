@@ -13,6 +13,9 @@ pub struct MerkleProof {
 impl MerkleProof {
     /// Verifies that `leaf` belongs to the tree with the given `expected_root`.
     pub fn verify(&self, leaf: &[u8; 32], expected_root: &[u8; 32]) -> bool {
+        if self.leaf_index >= MERKLE_CAPACITY {
+            return false;
+        }
         let mut current = *leaf;
         for (i, sibling) in self.siblings.iter().enumerate() {
             let is_right = ((self.leaf_index >> i) & 1) == 1;
@@ -67,6 +70,7 @@ impl IncrementalMerkleTree {
 
     /// Appends a new note commitment and returns its leaf index.
     pub fn append(&mut self, commitment: [u8; 32]) -> u64 {
+        assert!((self.leaves.len() as u64) < MERKLE_CAPACITY, "Merkle tree capacity exceeded");
         let idx = self.leaves.len() as u64;
         self.leaves.push(commitment);
         idx
@@ -97,7 +101,11 @@ impl IncrementalMerkleTree {
 
     /// Generates a membership proof for a given leaf index.
     pub fn prove(&self, index: u64) -> Result<MerkleProof, &'static str> {
-        if index as usize >= self.leaves.len() {
+        if index >= MERKLE_CAPACITY {
+            return Err("Leaf index exceeds Merkle tree capacity");
+        }
+        let index = usize::try_from(index).map_err(|_| "Leaf index does not fit platform")?;
+        if index >= self.leaves.len() {
             return Err("Leaf index out of bounds");
         }
 
@@ -135,6 +143,21 @@ impl IncrementalMerkleTree {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_indices_outside_32_level_capacity() {
+        let mut tree = IncrementalMerkleTree::new();
+        let leaf = [0x42; 32];
+        let index = tree.append(leaf);
+        let proof = tree.prove(index).unwrap();
+        let root = tree.root();
+        assert!(proof.verify(&leaf, &root));
+        let mut aliased = proof.clone();
+        aliased.leaf_index = index + MERKLE_CAPACITY;
+        assert!(!aliased.verify(&leaf, &root));
+        assert!(tree.prove(MERKLE_CAPACITY).is_err());
+        assert!(tree.prove(u64::MAX).is_err());
+    }
 
     #[test]
     fn test_empty_tree_root() {
