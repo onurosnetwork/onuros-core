@@ -74,8 +74,16 @@ impl ForkChoiceSelector {
             return true;
         }
 
-        let work_a: u128 = branch_a.iter().map(|h| target_to_work(h.target_bits)).sum();
-        let work_b: u128 = branch_b.iter().map(|h| target_to_work(h.target_bits)).sum();
+        let work_a = branch_a
+            .iter()
+            .try_fold(0u128, |total, header| total.checked_add(target_to_work(header.target_bits)));
+        let work_b = branch_b
+            .iter()
+            .try_fold(0u128, |total, header| total.checked_add(target_to_work(header.target_bits)));
+        let (Some(work_a), Some(work_b)) = (work_a, work_b) else {
+            // Never panic or choose a branch when the approximate accumulator overflows.
+            return false;
+        };
 
         if work_b > work_a {
             true
