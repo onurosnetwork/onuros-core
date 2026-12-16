@@ -8,7 +8,9 @@ use onuros_protocol::IncrementalMerkleTree;
 fn block_aggregation_fails_closed_without_a_production_prover() {
     let mut aggregator = BlockAggregator::new(IncrementalMerkleTree::new());
     assert!(
-        aggregator.build_block_from_transactions(&[], 1_700_000_000).is_err(),
+        aggregator
+            .build_block_from_transactions(&[], 1_700_000_000)
+            .is_err(),
         "block aggregation must remain disabled until a sound aggregate proof pipeline exists"
     );
 }
