@@ -6,7 +6,7 @@
 //! make the current partial AIR a complete transaction-validity proof.
 
 use onuros_protocol::WormholePublicInputs;
-use p3_field::{PrimeCharacteristicRing, PrimeField32};
+use p3_field::PrimeField32;
 use p3_koala_bear::KoalaBear;
 
 pub const STATEMENT_VERSION: u32 = 1;
@@ -150,16 +150,16 @@ pub fn encode_public_statement(inputs: &WormholePublicInputs) -> Vec<KoalaBear> 
     out.push(KoalaBear::new(STATEMENT_VERSION));
     out.extend(STATEMENT_DOMAIN_WORDS.map(|word| KoalaBear::new(word as u32)));
     for bytes in [&inputs.anchor, &inputs.nullifier, &inputs.output_commitment] {
-        for chunk in bytes.chunks_exact(2) {
+        for chunk in bytes.as_slice().as_chunks::<2>().0 {
             out.push(KoalaBear::new(
                 u16::from_le_bytes([chunk[0], chunk[1]]) as u32
             ));
         }
     }
-    for word in inputs.fee.to_le_bytes().chunks_exact(2) {
+    for word in inputs.fee.to_le_bytes().as_slice().as_chunks::<2>().0 {
         out.push(KoalaBear::new(u16::from_le_bytes([word[0], word[1]]) as u32));
     }
-    for word in inputs.flags.to_le_bytes().chunks_exact(2) {
+    for word in inputs.flags.to_le_bytes().as_slice().as_chunks::<2>().0 {
         out.push(KoalaBear::new(u16::from_le_bytes([word[0], word[1]]) as u32));
     }
     debug_assert_eq!(out.len(), PUBLIC_STATEMENT_LIMBS);
@@ -182,7 +182,7 @@ fn read_hash_limbs(values: &[KoalaBear], cursor: &mut usize) -> Result<[u8; 32],
 
 fn read_u64_limbs(values: &[KoalaBear], cursor: &mut usize) -> Result<u64, &'static str> {
     let mut bytes = [0u8; 8];
-    for pair in bytes.chunks_exact_mut(2) {
+    for pair in bytes.as_mut_slice().as_chunks_mut::<2>().0 {
         pair.copy_from_slice(&read_u16_limb(values, cursor)?.to_le_bytes());
     }
     Ok(u64::from_le_bytes(bytes))
