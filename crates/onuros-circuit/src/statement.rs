@@ -48,7 +48,7 @@ pub fn encode_tiered_public_statement(
     out.push(KoalaBear::new(inputs.tier as u8 as u32));
 
     let append_hash = |out: &mut Vec<KoalaBear>, bytes: &[u8; 32]| {
-        for chunk in bytes.chunks_exact(2) {
+        for chunk in bytes.as_chunks::<2>().0 {
             out.push(KoalaBear::new(
                 u16::from_le_bytes([chunk[0], chunk[1]]) as u32
             ));
@@ -68,10 +68,10 @@ pub fn encode_tiered_public_statement(
     for _ in expected_outputs..TIERED_MAX_OUTPUTS {
         append_hash(&mut out, &zero_hash);
     }
-    for word in inputs.fee.to_le_bytes().chunks_exact(2) {
+    for word in inputs.fee.to_le_bytes().as_chunks::<2>().0 {
         out.push(KoalaBear::new(u16::from_le_bytes([word[0], word[1]]) as u32));
     }
-    for word in inputs.flags.to_le_bytes().chunks_exact(2) {
+    for word in inputs.flags.to_le_bytes().as_chunks::<2>().0 {
         out.push(KoalaBear::new(u16::from_le_bytes([word[0], word[1]]) as u32));
     }
     debug_assert_eq!(out.len(), TIERED_PUBLIC_STATEMENT_LIMBS);
@@ -174,7 +174,7 @@ fn read_u16_limb(values: &[KoalaBear], cursor: &mut usize) -> Result<u16, &'stat
 
 fn read_hash_limbs(values: &[KoalaBear], cursor: &mut usize) -> Result<[u8; 32], &'static str> {
     let mut bytes = [0u8; 32];
-    for pair in bytes.chunks_exact_mut(2) {
+    for pair in bytes.as_chunks_mut::<2>().0 {
         pair.copy_from_slice(&read_u16_limb(values, cursor)?.to_le_bytes());
     }
     Ok(bytes)
