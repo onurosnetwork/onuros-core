@@ -6,7 +6,9 @@
 //! BlockProofVerifier in production.
 
 use crate::block::{Block, BlockHeader};
-use crate::daa::{calculate_median_time_past, calculate_next_target_bits, DAA_WINDOW, MAX_FUTURE_TIME_DRIFT_SECS};
+use crate::daa::{
+    calculate_median_time_past, calculate_next_target_bits, DAA_WINDOW, MAX_FUTURE_TIME_DRIFT_SECS,
+};
 use crate::mining::check_pow;
 use onuros_protocol::FLAG_FAUCET_MINT;
 use std::collections::HashSet;
@@ -34,7 +36,10 @@ impl ValidatedBlock {
         proof_verifier: &V,
     ) -> Result<Self, &'static str> {
         let h = &block.header;
-        let expected_height = parent.height.checked_add(1).ok_or("Parent height overflow")?;
+        let expected_height = parent
+            .height
+            .checked_add(1)
+            .ok_or("Parent height overflow")?;
         if h.height != expected_height {
             return Err("Block height is not the parent's next height");
         }
@@ -158,6 +163,9 @@ mod tests {
             &RejectAllProofs,
         );
         assert!(result.is_err());
-        assert_eq!(result.unwrap_err(), "No production cryptographic proof verifier is configured");
+        assert_eq!(
+            result.unwrap_err(),
+            "No production cryptographic proof verifier is configured"
+        );
     }
 }

@@ -1,17 +1,15 @@
-use std::sync::Arc;
-use std::time::Duration;
-use tempfile::tempdir;
-use tokio::sync::broadcast;
 use onuros_circuit::stark_engine::{prove_checkpoint_recursive, verify_checkpoint_recursive};
 use onuros_daemon::WsNotification;
 use onuros_node::block::{Block, BlockHeader};
 use onuros_node::mining::INITIAL_TARGET_BITS;
-use onuros_node::{
-    spawn_outbound_peer_worker, start_p2p_listener, Mempool, NetworkService,
-};
+use onuros_node::{spawn_outbound_peer_worker, start_p2p_listener, Mempool, NetworkService};
 use onuros_protocol::{Note, WormholePublicInputs};
 use onuros_storage::{decode_block, encode_block, WormholeStore};
 use onuros_wallet::PaymentReceipt;
+use std::sync::Arc;
+use std::time::Duration;
+use tempfile::tempdir;
+use tokio::sync::broadcast;
 
 #[tokio::test]
 #[ignore = "block import and recursive checkpoint verification are fail-closed pending a real proof verifier"]
@@ -35,7 +33,9 @@ async fn test_multi_node_dos_pressure_recursive_sync_and_receipt_verification() 
     assert!(mempool1.fast_preflight_check(&[nf_dup], 100_000).is_ok());
 
     // Fee below network threshold rejected immediately in O(1)
-    assert!(mempool1.fast_preflight_check(&[[0x66; 32]], 50_000).is_err());
+    assert!(mempool1
+        .fast_preflight_check(&[[0x66; 32]], 50_000)
+        .is_err());
 
     // =========================================================================
     // 2. BUILD STATE ON NODE 1 (Heights 1 to 5)
@@ -77,7 +77,13 @@ async fn test_multi_node_dos_pressure_recursive_sync_and_receipt_verification() 
 
         if h == 2 {
             // Generate selective payment receipt for Block 2 payment
-            receipts.push(PaymentReceipt::create(b.header.hash(), recip_addr, 100_000, blinding, [0; 64]));
+            receipts.push(PaymentReceipt::create(
+                b.header.hash(),
+                recip_addr,
+                100_000,
+                blinding,
+                [0; 64],
+            ));
         }
     }
 
@@ -88,16 +94,9 @@ async fn test_multi_node_dos_pressure_recursive_sync_and_receipt_verification() 
     // =========================================================================
     let _tip1_root = store1.get_state_root().unwrap();
     let intermediate = vec![([1u8; 32], [2u8; 32]), ([2u8; 32], [5u8; 32])];
-    let checkpoint = prove_checkpoint_recursive(
-        1,
-        5,
-        [1u8; 32],
-        &intermediate,
-        [5u8; 32],
-        [0xAA; 32],
-        5,
-    )
-    .expect("generate recursive checkpoint proof");
+    let checkpoint =
+        prove_checkpoint_recursive(1, 5, [1u8; 32], &intermediate, [5u8; 32], [0xAA; 32], 5)
+            .expect("generate recursive checkpoint proof");
 
     // Verify checkpoint proof cryptographically
     assert!(verify_checkpoint_recursive(&checkpoint).is_ok());
@@ -106,11 +105,22 @@ async fn test_multi_node_dos_pressure_recursive_sync_and_receipt_verification() 
     // 4. LIVE TCP P2P SYNC (Node 2 catches up to Node 1)
     // =========================================================================
     let s1_tip = store1.clone();
-    let tip1 = Arc::new(move || s1_tip.get_chain_tip().ok().flatten().unwrap_or((0, [0u8; 32])));
+    let tip1 = Arc::new(move || {
+        s1_tip
+            .get_chain_tip()
+            .ok()
+            .flatten()
+            .unwrap_or((0, [0u8; 32]))
+    });
     let s1_rx = store1.clone();
     let on_block1 = Arc::new(move |bytes: Vec<u8>| -> bool {
         if let Ok(b) = decode_block(&bytes) {
-            let tip = s1_rx.get_chain_tip().ok().flatten().map(|(h, _)| h).unwrap_or(0);
+            let tip = s1_rx
+                .get_chain_tip()
+                .ok()
+                .flatten()
+                .map(|(h, _)| h)
+                .unwrap_or(0);
             if b.header.height > tip {
                 return s1_rx.commit_block(&b).is_ok();
             }
@@ -143,11 +153,22 @@ async fn test_multi_node_dos_pressure_recursive_sync_and_receipt_verification() 
     .expect("bind node 1");
 
     let s2_tip = store2.clone();
-    let tip2 = Arc::new(move || s2_tip.get_chain_tip().ok().flatten().unwrap_or((0, [0u8; 32])));
+    let tip2 = Arc::new(move || {
+        s2_tip
+            .get_chain_tip()
+            .ok()
+            .flatten()
+            .unwrap_or((0, [0u8; 32]))
+    });
     let s2_rx = store2.clone();
     let on_block2 = Arc::new(move |bytes: Vec<u8>| -> bool {
         if let Ok(b) = decode_block(&bytes) {
-            let tip = s2_rx.get_chain_tip().ok().flatten().map(|(h, _)| h).unwrap_or(0);
+            let tip = s2_rx
+                .get_chain_tip()
+                .ok()
+                .flatten()
+                .map(|(h, _)| h)
+                .unwrap_or(0);
             if b.header.height > tip {
                 return s2_rx.commit_block(&b).is_ok();
             }
@@ -194,8 +215,13 @@ async fn test_multi_node_dos_pressure_recursive_sync_and_receipt_verification() 
     // 5. SELECTIVE PAYMENT RECEIPT VERIFICATION ON NODE 2
     // =========================================================================
     let receipt = &receipts[0];
-    let receipt_valid = receipt.verify_against_store(recip_addr, &store2).expect("verify receipt");
-    assert!(receipt_valid, "Selective disclosure receipt must verify on synced node 2");
+    let receipt_valid = receipt
+        .verify_against_store(recip_addr, &store2)
+        .expect("verify receipt");
+    assert!(
+        receipt_valid,
+        "Selective disclosure receipt must verify on synced node 2"
+    );
 
     // =========================================================================
     // 6. REORG & NULLIFIER RESURRECTION ON NODE 2
@@ -206,6 +232,8 @@ async fn test_multi_node_dos_pressure_recursive_sync_and_receipt_verification() 
     assert_eq!(store2.get_chain_tip().unwrap().unwrap().0, 3);
 
     // Nullifiers from rolled-back blocks 4 and 5 are resurrected as UNSPENT on disk!
-    assert!(!store2.is_nullifier_spent(&[0x85; 32]).unwrap(), "Nullifier 0x85 must be resurrected upon reorg");
+    assert!(
+        !store2.is_nullifier_spent(&[0x85; 32]).unwrap(),
+        "Nullifier 0x85 must be resurrected upon reorg"
+    );
 }
-

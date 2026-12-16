@@ -44,8 +44,7 @@ impl Blake3TwoBlockSchedule {
 
         let mut blocks = [[0u8; BLAKE3_BLOCK_BYTES]; 2];
         blocks[0].copy_from_slice(&preimage[..BLAKE3_BLOCK_BYTES]);
-        blocks[1][..N - BLAKE3_BLOCK_BYTES]
-            .copy_from_slice(&preimage[BLAKE3_BLOCK_BYTES..]);
+        blocks[1][..N - BLAKE3_BLOCK_BYTES].copy_from_slice(&preimage[BLAKE3_BLOCK_BYTES..]);
 
         let block_words = core::array::from_fn(|block| {
             core::array::from_fn(|word| {
@@ -72,10 +71,11 @@ impl Blake3TwoBlockSchedule {
     pub fn preimage_bytes(&self) -> Result<[u8; 128], &'static str> {
         if self.message_len as usize <= BLAKE3_BLOCK_BYTES
             || self.message_len as usize > 2 * BLAKE3_BLOCK_BYTES
-            || self.block_len != [
-                BLAKE3_BLOCK_BYTES as u32,
-                self.message_len as u32 - BLAKE3_BLOCK_BYTES as u32,
-            ]
+            || self.block_len
+                != [
+                    BLAKE3_BLOCK_BYTES as u32,
+                    self.message_len as u32 - BLAKE3_BLOCK_BYTES as u32,
+                ]
             || self.flags != [BLAKE3_CHUNK_START, BLAKE3_FINAL_ROOT_FLAGS]
             || self.chunk_counter != 0
         {
@@ -127,10 +127,7 @@ pub fn nullifier_preimage(
 }
 
 /// Exact preimage for BLAKE3("ONRS_MERKLE_NODE_V1" || left || right).
-pub fn merkle_node_preimage(
-    left: &[u8; 32],
-    right: &[u8; 32],
-) -> [u8; MERKLE_NODE_PREIMAGE_BYTES] {
+pub fn merkle_node_preimage(left: &[u8; 32], right: &[u8; 32]) -> [u8; MERKLE_NODE_PREIMAGE_BYTES] {
     let mut bytes = [0u8; MERKLE_NODE_PREIMAGE_BYTES];
     bytes[..19].copy_from_slice(b"ONRS_MERKLE_NODE_V1");
     bytes[19..51].copy_from_slice(left);
@@ -143,18 +140,12 @@ pub fn note_commitment_schedule(note: &Note) -> Blake3TwoBlockSchedule {
         .expect("the protocol note preimage is a canonical two-block message")
 }
 
-pub fn nullifier_schedule(
-    note: &Note,
-    spending_secret: &[u8; 32],
-) -> Blake3TwoBlockSchedule {
+pub fn nullifier_schedule(note: &Note, spending_secret: &[u8; 32]) -> Blake3TwoBlockSchedule {
     Blake3TwoBlockSchedule::from_preimage(&nullifier_preimage(note, spending_secret))
         .expect("the protocol nullifier preimage is a canonical two-block message")
 }
 
-pub fn merkle_node_schedule(
-    left: &[u8; 32],
-    right: &[u8; 32],
-) -> Blake3TwoBlockSchedule {
+pub fn merkle_node_schedule(left: &[u8; 32], right: &[u8; 32]) -> Blake3TwoBlockSchedule {
     Blake3TwoBlockSchedule::from_preimage(&merkle_node_preimage(left, right))
         .expect("the protocol Merkle-node preimage is a canonical two-block message")
 }
@@ -175,9 +166,15 @@ mod tests {
         assert_eq!(schedule.message_len as usize, N);
         assert_eq!(schedule.block_len[0], 64);
         assert_eq!(schedule.block_len[1] as usize, N - 64);
-        assert_eq!(schedule.flags, [BLAKE3_CHUNK_START, BLAKE3_FINAL_ROOT_FLAGS]);
+        assert_eq!(
+            schedule.flags,
+            [BLAKE3_CHUNK_START, BLAKE3_FINAL_ROOT_FLAGS]
+        );
         assert_eq!(schedule.chunk_counter, 0);
-        assert_eq!(blake3::hash(preimage).as_bytes(), blake3::hash(&reconstructed[..N]).as_bytes());
+        assert_eq!(
+            blake3::hash(preimage).as_bytes(),
+            blake3::hash(&reconstructed[..N]).as_bytes()
+        );
     }
 
     #[test]
@@ -196,7 +193,10 @@ mod tests {
         let preimage = nullifier_preimage(&note, &secret);
         let schedule = nullifier_schedule(&note, &secret);
         assert_schedule_matches_native(&preimage, &schedule);
-        assert_eq!(blake3::hash(&preimage).as_bytes(), &note.derive_nullifier(&secret));
+        assert_eq!(
+            blake3::hash(&preimage).as_bytes(),
+            &note.derive_nullifier(&secret)
+        );
     }
 
     #[test]
@@ -206,7 +206,10 @@ mod tests {
         let preimage = merkle_node_preimage(&left, &right);
         let schedule = merkle_node_schedule(&left, &right);
         assert_schedule_matches_native(&preimage, &schedule);
-        assert_eq!(blake3::hash(&preimage).as_bytes(), &hash_nodes(&left, &right));
+        assert_eq!(
+            blake3::hash(&preimage).as_bytes(),
+            &hash_nodes(&left, &right)
+        );
     }
 
     #[test]

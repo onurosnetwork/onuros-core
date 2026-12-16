@@ -71,7 +71,9 @@ mod tests {
         assert!(cp.verify_checkpoint().is_err());
 
         let mut forged = cp;
-        forged.recursive_proof_bytes.extend_from_slice(CHECKPOINT_PROOF_MAGIC);
+        forged
+            .recursive_proof_bytes
+            .extend_from_slice(CHECKPOINT_PROOF_MAGIC);
         let statement = forged.statement_hash();
         forged.recursive_proof_bytes.extend_from_slice(&statement);
         assert!(forged.verify_checkpoint().is_err());

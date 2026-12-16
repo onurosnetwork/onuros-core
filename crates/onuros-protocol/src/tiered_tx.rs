@@ -310,10 +310,14 @@ impl TieredTransaction {
         // unchecked iterator sum for consensus amounts: release-mode wrapping
         // could otherwise turn an overflowing aggregate into a valid balance.
         let total_in = input_slots.iter().try_fold(0u64, |total, slot| {
-            total.checked_add(slot.note.value).ok_or("Input total overflow")
+            total
+                .checked_add(slot.note.value)
+                .ok_or("Input total overflow")
         })?;
         let total_out = output_slots.iter().try_fold(0u64, |total, slot| {
-            total.checked_add(slot.note.value).ok_or("Output total overflow")
+            total
+                .checked_add(slot.note.value)
+                .ok_or("Output total overflow")
         })?;
         let expected_in = total_out.checked_add(fee).ok_or("Balance overflow")?;
 
@@ -364,12 +368,18 @@ impl TieredTransaction {
 
         // Rule 2: Balance conservation with checked aggregate arithmetic.
         let total_in = self.input_slots.iter().try_fold(0u64, |total, slot| {
-            total.checked_add(slot.note.value).ok_or("Input total overflow")
+            total
+                .checked_add(slot.note.value)
+                .ok_or("Input total overflow")
         })?;
         let total_out = self.output_slots.iter().try_fold(0u64, |total, slot| {
-            total.checked_add(slot.note.value).ok_or("Output total overflow")
+            total
+                .checked_add(slot.note.value)
+                .ok_or("Output total overflow")
         })?;
-        let expected_in = total_out.checked_add(self.public_inputs.fee).ok_or("Fee overflow")?;
+        let expected_in = total_out
+            .checked_add(self.public_inputs.fee)
+            .ok_or("Fee overflow")?;
         if total_in != expected_in {
             return Err("Multi-slot balance conservation violation");
         }
@@ -442,10 +452,21 @@ mod tests {
             siblings: [[0u8; 32]; crate::merkle::MERKLE_DEPTH],
         };
         let inputs = vec![
-            (Note::new(sender.public_key.address(), u64::MAX, [1; 32]), [3; 32], proof.clone()),
-            (Note::new(sender.public_key.address(), 1, [2; 32]), [4; 32], proof),
+            (
+                Note::new(sender.public_key.address(), u64::MAX, [1; 32]),
+                [3; 32],
+                proof.clone(),
+            ),
+            (
+                Note::new(sender.public_key.address(), 1, [2; 32]),
+                [4; 32],
+                proof,
+            ),
         ];
-        let outputs = vec![(Note::new(recipient.public_key.address(), 0, [5; 32]), [0; 64])];
+        let outputs = vec![(
+            Note::new(recipient.public_key.address(), 0, [5; 32]),
+            [0; 64],
+        )];
         let result = TieredTransaction::create(
             TransactionTier::Standard2x2,
             &sender,
@@ -477,15 +498,22 @@ mod tests {
             anchor,
             10_000,
             &mut rng,
-        ).expect("valid tx");
+        )
+        .expect("valid tx");
 
         tx.public_inputs.nullifiers.pop();
-        assert_eq!(tx.verify_integrity(), Err("Public nullifier count mismatch"));
+        assert_eq!(
+            tx.verify_integrity(),
+            Err("Public nullifier count mismatch")
+        );
         tx.public_inputs.nullifiers.push([0; 32]);
 
         let mut bad_outputs = tx.clone();
         bad_outputs.public_inputs.output_commitments.pop();
-        assert_eq!(bad_outputs.verify_integrity(), Err("Public output commitment count mismatch"));
+        assert_eq!(
+            bad_outputs.verify_integrity(),
+            Err("Public output commitment count mismatch")
+        );
 
         let mut overflowing = tx.clone();
         overflowing.input_slots[0].note.value = u64::MAX;
@@ -529,7 +557,10 @@ mod tests {
 
         assert_eq!(tx.input_slots.len(), 2);
         assert_eq!(tx.output_slots.len(), 2);
-        assert!(tx.input_slots[1].is_dummy, "Unused input slot 1 must be padded with dummy");
+        assert!(
+            tx.input_slots[1].is_dummy,
+            "Unused input slot 1 must be padded with dummy"
+        );
         assert!(tx.verify_integrity().is_ok());
 
         // Test wire encoding/decoding roundtrip

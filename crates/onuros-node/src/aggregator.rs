@@ -2,8 +2,8 @@
 
 use crate::block::Block;
 use crate::mempool::Mempool;
-use std::collections::HashSet;
 use onuros_protocol::{IncrementalMerkleTree, WormholeTransaction};
+use std::collections::HashSet;
 
 /// Aggregator responsible for batching Wormhole transactions into canonical blocks.
 pub struct BlockAggregator {
@@ -93,7 +93,11 @@ mod tests {
 
         // 4. Block aggregation
         let mut aggregator = BlockAggregator::new(tree);
-        assert!(aggregator.aggregate_block(&mempool, 10, 1700000000).is_err(), "must not produce blocks with placeholder aggregate proofs");
+        assert!(
+            aggregator
+                .aggregate_block(&mempool, 10, 1700000000)
+                .is_err(),
+            "must not produce blocks with placeholder aggregate proofs"
+        );
     }
 }
-

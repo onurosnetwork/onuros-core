@@ -13,16 +13,17 @@ pub const STATEMENT_VERSION: u32 = 1;
 pub const STATEMENT_DOMAIN_WORDS: [u16; 4] = [0x4E4F, 0x5352, 0x5250, 0x464F]; // little-endian bytes: "ONRSPROF"
 pub const HASH_LIMBS: usize = 16;
 pub const U64_LIMBS: usize = 4;
-pub const PUBLIC_STATEMENT_LIMBS: usize = 1 + STATEMENT_DOMAIN_WORDS.len()
-    + 3 * HASH_LIMBS + 2 * U64_LIMBS;
+pub const PUBLIC_STATEMENT_LIMBS: usize =
+    1 + STATEMENT_DOMAIN_WORDS.len() + 3 * HASH_LIMBS + 2 * U64_LIMBS;
 
 /// Fixed-capacity public ABI for tiered M-in/N-out transactions.
 /// Layout: version, four domain words, tier, anchor, 4 nullifiers,
 /// 8 output commitments, fee, and flags. Hashes and u64 values use u16 limbs.
 pub const TIERED_MAX_INPUTS: usize = 4;
 pub const TIERED_MAX_OUTPUTS: usize = 8;
-pub const TIERED_PUBLIC_STATEMENT_LIMBS: usize =
-    1 + STATEMENT_DOMAIN_WORDS.len() + 1
+pub const TIERED_PUBLIC_STATEMENT_LIMBS: usize = 1
+    + STATEMENT_DOMAIN_WORDS.len()
+    + 1
     + HASH_LIMBS * (1 + TIERED_MAX_INPUTS + TIERED_MAX_OUTPUTS)
     + 2 * U64_LIMBS;
 
@@ -48,7 +49,9 @@ pub fn encode_tiered_public_statement(
 
     let append_hash = |out: &mut Vec<KoalaBear>, bytes: &[u8; 32]| {
         for chunk in bytes.chunks_exact(2) {
-            out.push(KoalaBear::new(u16::from_le_bytes([chunk[0], chunk[1]]) as u32));
+            out.push(KoalaBear::new(
+                u16::from_le_bytes([chunk[0], chunk[1]]) as u32
+            ));
         }
     };
     let zero_hash = [0u8; 32];
@@ -117,8 +120,12 @@ pub fn decode_tiered_public_statement(
         onuros_protocol::TransactionTier::Standard2x2 => (2, 2),
         onuros_protocol::TransactionTier::Batch4x8 => (4, 8),
     };
-    if nullifiers[input_count..].iter().any(|value| *value != [0; 32])
-        || output_commitments[output_count..].iter().any(|value| *value != [0; 32])
+    if nullifiers[input_count..]
+        .iter()
+        .any(|value| *value != [0; 32])
+        || output_commitments[output_count..]
+            .iter()
+            .any(|value| *value != [0; 32])
     {
         return Err("non-zero unused tiered statement slot");
     }
@@ -144,7 +151,9 @@ pub fn encode_public_statement(inputs: &WormholePublicInputs) -> Vec<KoalaBear> 
     out.extend(STATEMENT_DOMAIN_WORDS.map(|word| KoalaBear::new(word as u32)));
     for bytes in [&inputs.anchor, &inputs.nullifier, &inputs.output_commitment] {
         for chunk in bytes.chunks_exact(2) {
-            out.push(KoalaBear::new(u16::from_le_bytes([chunk[0], chunk[1]]) as u32));
+            out.push(KoalaBear::new(
+                u16::from_le_bytes([chunk[0], chunk[1]]) as u32
+            ));
         }
     }
     for word in inputs.fee.to_le_bytes().chunks_exact(2) {
@@ -157,17 +166,13 @@ pub fn encode_public_statement(inputs: &WormholePublicInputs) -> Vec<KoalaBear> 
     out
 }
 
-
 fn read_u16_limb(values: &[KoalaBear], cursor: &mut usize) -> Result<u16, &'static str> {
     let value = values[*cursor].as_canonical_u32();
     *cursor += 1;
     u16::try_from(value).map_err(|_| "public statement limb exceeds u16")
 }
 
-fn read_hash_limbs(
-    values: &[KoalaBear],
-    cursor: &mut usize,
-) -> Result<[u8; 32], &'static str> {
+fn read_hash_limbs(values: &[KoalaBear], cursor: &mut usize) -> Result<[u8; 32], &'static str> {
     let mut bytes = [0u8; 32];
     for pair in bytes.chunks_exact_mut(2) {
         pair.copy_from_slice(&read_u16_limb(values, cursor)?.to_le_bytes());
@@ -185,9 +190,7 @@ fn read_u64_limbs(values: &[KoalaBear], cursor: &mut usize) -> Result<u64, &'sta
 
 /// Decodes the canonical public-statement ABI and rejects non-canonical limbs,
 /// unknown versions, wrong domains, and incorrect widths.
-pub fn decode_public_statement(
-    values: &[KoalaBear],
-) -> Result<WormholePublicInputs, &'static str> {
+pub fn decode_public_statement(values: &[KoalaBear]) -> Result<WormholePublicInputs, &'static str> {
     if values.len() != PUBLIC_STATEMENT_LIMBS {
         return Err("invalid public statement width");
     }
@@ -242,7 +245,9 @@ mod tests {
         // are explicitly zero-filled, not omitted or left prover-controlled.
         assert!(encoded[54..86].iter().all(|v| *v == KoalaBear::new(0)));
         assert!(encoded[118..214].iter().all(|v| *v == KoalaBear::new(0)));
-        assert!(encoded.iter().all(|v| v.as_canonical_u32() <= u16::MAX as u32));
+        assert!(encoded
+            .iter()
+            .all(|v| v.as_canonical_u32() <= u16::MAX as u32));
     }
 
     #[test]
@@ -291,7 +296,13 @@ mod tests {
 
     #[test]
     fn decoder_rejects_wrong_width_version_domain_and_non_u16_limbs() {
-        let inputs = WormholePublicInputs { anchor: [1; 32], nullifier: [2; 32], output_commitment: [3; 32], fee: 4, flags: 5 };
+        let inputs = WormholePublicInputs {
+            anchor: [1; 32],
+            nullifier: [2; 32],
+            output_commitment: [3; 32],
+            fee: 4,
+            flags: 5,
+        };
         let encoded = encode_public_statement(&inputs);
 
         assert!(decode_public_statement(&encoded[..encoded.len() - 1]).is_err());

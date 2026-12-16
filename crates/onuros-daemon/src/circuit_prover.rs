@@ -27,8 +27,9 @@ impl CircuitProver {
                 .map_err(|_| "Transaction failed semantic integrity or MAYO-3 signature check")?;
 
             // 2. Consensus Timelock: Prove note unlock_timestamp <= MTP
-            tx.check_timelock(median_time_past)
-                .map_err(|_| "Plonky3 AIR constraint violation: Note spent before unlock_timestamp")?;
+            tx.check_timelock(median_time_past).map_err(|_| {
+                "Plonky3 AIR constraint violation: Note spent before unlock_timestamp"
+            })?;
 
             // 3. Exact integer balance check. Do not reduce values modulo the
             // KoalaBear field: modular equality can hide an out-of-range value.
@@ -39,14 +40,20 @@ impl CircuitProver {
             {
                 return Err("Transaction value exceeds the 29-bit circuit range");
             }
-            let required_input = tx.output_note.value.checked_add(tx.public_inputs.fee)
+            let required_input = tx
+                .output_note
+                .value
+                .checked_add(tx.public_inputs.fee)
                 .ok_or("Transaction balance arithmetic overflow")?;
             if tx.input_note.value != required_input {
                 return Err("Transaction integer balance conservation violation");
             }
 
             // Check intra-batch indexing
-            if tx.public_inputs.fee == 0 && i > 0 && (tx.public_inputs.flags & onuros_protocol::FLAG_FAUCET_MINT) == 0 {
+            if tx.public_inputs.fee == 0
+                && i > 0
+                && (tx.public_inputs.flags & onuros_protocol::FLAG_FAUCET_MINT) == 0
+            {
                 return Err("Zero-fee transactions only allowed for coinbase at index 0");
             }
         }
@@ -77,7 +84,9 @@ mod tests {
     #[test]
     fn aggregate_proof_generation_fails_closed() {
         let result = CircuitProver::assemble_aggregate_stark_proof(1, &[]);
-        assert!(result.is_err(), "must not emit placeholder bytes as a STARK proof");
+        assert!(
+            result.is_err(),
+            "must not emit placeholder bytes as a STARK proof"
+        );
     }
 }
-

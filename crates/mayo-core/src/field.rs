@@ -2,7 +2,7 @@
 //!
 //! High-performance constant-time Galois field arithmetic for MAYO-3.
 
-use core::ops::{Add, AddAssign, Mul, MulAssign, Sub, SubAssign, Div, DivAssign, Neg};
+use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
 /// An element of the finite field GF(16), stored in the low 4 bits of a u8.
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

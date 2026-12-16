@@ -9,14 +9,14 @@
 //! - Remaining propagation time budget and sustained Quantum-safe TPS (QTPS)
 
 use mayo_core::MayoKeyPair;
-use std::sync::Arc;
-use std::time::Instant;
-use tempfile::tempdir;
-use tokio::sync::broadcast;
 use onuros_daemon::{BlockAssemblerService, CircuitProver, WsNotification};
 use onuros_node::Mempool;
 use onuros_protocol::{IncrementalMerkleTree, Note, WormholeTransaction};
 use onuros_storage::{decode_block, encode_block, WormholeStore};
+use std::sync::Arc;
+use std::time::Instant;
+use tempfile::tempdir;
+use tokio::sync::broadcast;
 
 #[test]
 #[ignore = "block production, aggregate STARK verification, and raw storage commits are intentionally disabled"]
@@ -129,21 +129,54 @@ fn bench_two_node_5s_block_capacity_and_tps() {
         let qtps_5s = (count as f64) / 5.0;
         let p2p_bandwidth_kbps = block_kb / 5.0;
 
-        println!("--------------------------------------------------------------------------------");
+        println!(
+            "--------------------------------------------------------------------------------"
+        );
         println!(" BATCH SCALE: {} TRANSACTIONS IN A 5-SECOND BLOCK", count);
-        println!("--------------------------------------------------------------------------------");
-        println!("  Mempool Ingestion:          {:.2?} ({:.0} tx/sec ingested)", ingest_time, ingest_rate);
-        println!("  Node 1 Block Assembly:      {:.2?} (Mempool drain + STARK proof + redb commit)", assemble_time);
+        println!(
+            "--------------------------------------------------------------------------------"
+        );
+        println!(
+            "  Mempool Ingestion:          {:.2?} ({:.0} tx/sec ingested)",
+            ingest_time, ingest_rate
+        );
+        println!(
+            "  Node 1 Block Assembly:      {:.2?} (Mempool drain + STARK proof + redb commit)",
+            assemble_time
+        );
         println!("  Wire Encode Time:           {:.2?}", encode_time);
-        println!("  On-Chain Block Wire Size:   {} bytes ({:.2} KB / {:.3} MB)", block_size_bytes, block_kb, block_mb);
-        println!("  Amortized Wire Cost Per Tx: {:.2} bytes / tx (112B state + aggregate proof share)", amortized_per_tx);
-        println!("  Node 2 Ingestion & STARK:   {:.2?} (Wire decode + proof verify + redb commit)", node2_time);
-        println!("  Total 2-Node Compute Time:  {} ms / 5000 ms ({:.1}% of 5s block budget)", total_compute_ms, compute_percent);
-        println!("  Remaining P2P Network Slot: {} ms available for WAN gossip", remaining_p2p_budget_ms);
-        println!("  Effective Sustained TPS:    {:.1} QTPS @ 5s block time", qtps_5s);
-        println!("  Required P2P Bandwidth:     {:.2} KB/sec sustained", p2p_bandwidth_kbps);
+        println!(
+            "  On-Chain Block Wire Size:   {} bytes ({:.2} KB / {:.3} MB)",
+            block_size_bytes, block_kb, block_mb
+        );
+        println!(
+            "  Amortized Wire Cost Per Tx: {:.2} bytes / tx (112B state + aggregate proof share)",
+            amortized_per_tx
+        );
+        println!(
+            "  Node 2 Ingestion & STARK:   {:.2?} (Wire decode + proof verify + redb commit)",
+            node2_time
+        );
+        println!(
+            "  Total 2-Node Compute Time:  {} ms / 5000 ms ({:.1}% of 5s block budget)",
+            total_compute_ms, compute_percent
+        );
+        println!(
+            "  Remaining P2P Network Slot: {} ms available for WAN gossip",
+            remaining_p2p_budget_ms
+        );
+        println!(
+            "  Effective Sustained TPS:    {:.1} QTPS @ 5s block time",
+            qtps_5s
+        );
+        println!(
+            "  Required P2P Bandwidth:     {:.2} KB/sec sustained",
+            p2p_bandwidth_kbps
+        );
         println!("  2-Node Consensus State:     ✓ Node 1 and Node 2 IDENTICAL TIP (Height: {}, Hash: {})", tip1.0, hex::encode(&tip1.1[..8]));
-        println!("--------------------------------------------------------------------------------\n");
+        println!(
+            "--------------------------------------------------------------------------------\n"
+        );
     }
 
     // Theoretical Maximum Capacity Summary
@@ -157,11 +190,25 @@ fn bench_two_node_5s_block_capacity_and_tps() {
     let max_4mb = (4_194_304 - 150_128) / 112;
     let max_8mb = (8_388_608 - 150_128) / 112;
 
-    println!("  1 MB Block Cap:   {:>6} transactions / block  =>  {:>7.1} QTPS  (210 KB/s bandwidth)", max_1mb, (max_1mb as f64) / 5.0);
-    println!("  2 MB Block Cap:   {:>6} transactions / block  =>  {:>7.1} QTPS  (419 KB/s bandwidth)", max_2mb, (max_2mb as f64) / 5.0);
-    println!("  4 MB Block Cap:   {:>6} transactions / block  =>  {:>7.1} QTPS  (839 KB/s bandwidth)", max_4mb, (max_4mb as f64) / 5.0);
-    println!("  8 MB Block Cap:   {:>6} transactions / block  =>  {:>7.1} QTPS (1678 KB/s bandwidth)", max_8mb, (max_8mb as f64) / 5.0);
+    println!(
+        "  1 MB Block Cap:   {:>6} transactions / block  =>  {:>7.1} QTPS  (210 KB/s bandwidth)",
+        max_1mb,
+        (max_1mb as f64) / 5.0
+    );
+    println!(
+        "  2 MB Block Cap:   {:>6} transactions / block  =>  {:>7.1} QTPS  (419 KB/s bandwidth)",
+        max_2mb,
+        (max_2mb as f64) / 5.0
+    );
+    println!(
+        "  4 MB Block Cap:   {:>6} transactions / block  =>  {:>7.1} QTPS  (839 KB/s bandwidth)",
+        max_4mb,
+        (max_4mb as f64) / 5.0
+    );
+    println!(
+        "  8 MB Block Cap:   {:>6} transactions / block  =>  {:>7.1} QTPS (1678 KB/s bandwidth)",
+        max_8mb,
+        (max_8mb as f64) / 5.0
+    );
     println!("================================================================================\n");
 }
-
-

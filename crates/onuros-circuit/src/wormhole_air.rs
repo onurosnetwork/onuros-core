@@ -20,8 +20,7 @@ pub const MULTI_SLOT_STATEMENT_BITS: usize = MULTI_SLOT_STATEMENT_LIMBS * 16;
 pub const MULTI_SLOT_STATEMENT_START: usize = MULTI_SLOT_BASE_COLS + MULTI_SLOT_RANGE_BITS;
 pub const MULTI_SLOT_STATEMENT_BITS_START: usize =
     MULTI_SLOT_STATEMENT_START + MULTI_SLOT_STATEMENT_LIMBS;
-pub const MULTI_SLOT_AIR_WIDTH: usize =
-    MULTI_SLOT_STATEMENT_BITS_START + MULTI_SLOT_STATEMENT_BITS; // 3928 columns
+pub const MULTI_SLOT_AIR_WIDTH: usize = MULTI_SLOT_STATEMENT_BITS_START + MULTI_SLOT_STATEMENT_BITS; // 3928 columns
 
 /// Reconstructs a field expression from an array of boolean bit variables.
 pub fn reconstruct_bits<AB: AirBuilder>(bits: &[AB::Var]) -> AB::Expr {
@@ -142,7 +141,8 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         // carry unconstrained values that later circuits might accidentally use.
         for (column, value) in local.iter().enumerate() {
             if column != 5 {
-                builder.when(AB::Expr::ONE - is_active.into())
+                builder
+                    .when(AB::Expr::ONE - is_active.into())
                     .assert_eq(*value, AB::Expr::ZERO);
             }
         }
@@ -178,12 +178,14 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
 
         let recon_input_total_lo = reconstruct_bits::<AB>(&bit_cols[87..102]);
         let recon_input_total_hi = reconstruct_bits::<AB>(&bit_cols[102..116]);
-        let recon_input_total = recon_input_total_lo + recon_input_total_hi * AB::Expr::from_u32(1 << 15);
+        let recon_input_total =
+            recon_input_total_lo + recon_input_total_hi * AB::Expr::from_u32(1 << 15);
         builder.assert_eq(input_total, recon_input_total);
 
         let recon_output_total_lo = reconstruct_bits::<AB>(&bit_cols[116..131]);
         let recon_output_total_hi = reconstruct_bits::<AB>(&bit_cols[131..145]);
-        let recon_output_total = recon_output_total_lo + recon_output_total_hi * AB::Expr::from_u32(1 << 15);
+        let recon_output_total =
+            recon_output_total_lo + recon_output_total_hi * AB::Expr::from_u32(1 << 15);
         builder.assert_eq(output_total, recon_output_total);
 
         // 3. Bind every canonical public-statement limb to the verifier's
@@ -202,28 +204,51 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
         // Tiered ABI layout: version [0], domain [1..5], tier [5],
         // anchor [6..22], 4 nullifiers [22..86], 8 commitments [86..214],
         // fee [214..218], flags [218..222]. The circuit fee is 29-bit.
-        builder.when(is_active).assert_eq(public_values[0], AB::Expr::ONE);
-        builder.when(is_active).assert_eq(public_values[1], AB::Expr::from_u32(0x4E4F));
-        builder.when(is_active).assert_eq(public_values[2], AB::Expr::from_u32(0x5352));
-        builder.when(is_active).assert_eq(public_values[3], AB::Expr::from_u32(0x5250));
-        builder.when(is_active).assert_eq(public_values[4], AB::Expr::from_u32(0x464F));
+        builder
+            .when(is_active)
+            .assert_eq(public_values[0], AB::Expr::ONE);
+        builder
+            .when(is_active)
+            .assert_eq(public_values[1], AB::Expr::from_u32(0x4E4F));
+        builder
+            .when(is_active)
+            .assert_eq(public_values[2], AB::Expr::from_u32(0x5352));
+        builder
+            .when(is_active)
+            .assert_eq(public_values[3], AB::Expr::from_u32(0x5250));
+        builder
+            .when(is_active)
+            .assert_eq(public_values[4], AB::Expr::from_u32(0x464F));
         let tier = public_values[5].into();
-        builder.when(is_active).assert_zero((tier.clone() - AB::Expr::ONE) * (tier.clone() - AB::Expr::from_u32(2)));
+        builder
+            .when(is_active)
+            .assert_zero((tier.clone() - AB::Expr::ONE) * (tier.clone() - AB::Expr::from_u32(2)));
         let standard_tier = AB::Expr::from_u32(2) - tier;
         for index in (54..86).chain(118..214) {
-            builder.when(is_active).when(standard_tier.clone())
+            builder
+                .when(is_active)
+                .when(standard_tier.clone())
                 .assert_eq(public_values[index], AB::Expr::ZERO);
         }
-        builder.when(is_active).assert_eq(public_values[216], AB::Expr::ZERO);
-        builder.when(is_active).assert_eq(public_values[217], AB::Expr::ZERO);
+        builder
+            .when(is_active)
+            .assert_eq(public_values[216], AB::Expr::ZERO);
+        builder
+            .when(is_active)
+            .assert_eq(public_values[217], AB::Expr::ZERO);
         for bit in 13..16 {
-            builder.when(is_active).assert_eq(statement_bits[215 * 16 + bit], AB::Expr::ZERO);
+            builder
+                .when(is_active)
+                .assert_eq(statement_bits[215 * 16 + bit], AB::Expr::ZERO);
         }
-        let public_fee = public_values[214].into() + public_values[215].into() * AB::Expr::from_u32(1 << 16);
+        let public_fee =
+            public_values[214].into() + public_values[215].into() * AB::Expr::from_u32(1 << 16);
 
         // 4. Dummy slot value checks: Dummy slots MUST have 0 value
         builder.when(in_is_dummy).assert_eq(in_val, AB::Expr::ZERO);
-        builder.when(out_is_dummy).assert_eq(out_val, AB::Expr::ZERO);
+        builder
+            .when(out_is_dummy)
+            .assert_eq(out_val, AB::Expr::ZERO);
 
         // 4. Accumulator transitions and row sequencing.
         // Every active non-final slot must be followed by another active slot;
@@ -245,7 +270,10 @@ impl<AB: AirBuilder> Air<AB> for MultiSlotTransitionAir {
             .assert_eq(next[5], AB::Expr::ZERO);
 
         // The final active row must be the last row of the trace.
-        builder.when_last_row().when(is_active).assert_eq(is_final, AB::Expr::ONE);
+        builder
+            .when_last_row()
+            .when(is_active)
+            .assert_eq(is_final, AB::Expr::ONE);
 
         // Fee is bound to the 29-bit fee reconstructed from public ABI limbs.
         builder.when(is_active).assert_eq(fee, public_fee);
@@ -285,7 +313,13 @@ mod tests {
 
     #[test]
     fn test_air_widths() {
-        assert_eq!(BaseAir::<KoalaBear>::width(&WormholeTransitionAir), WORMHOLE_AIR_WIDTH);
-        assert_eq!(BaseAir::<KoalaBear>::width(&MultiSlotTransitionAir), MULTI_SLOT_AIR_WIDTH);
+        assert_eq!(
+            BaseAir::<KoalaBear>::width(&WormholeTransitionAir),
+            WORMHOLE_AIR_WIDTH
+        );
+        assert_eq!(
+            BaseAir::<KoalaBear>::width(&MultiSlotTransitionAir),
+            MULTI_SLOT_AIR_WIDTH
+        );
     }
 }

@@ -126,7 +126,12 @@ impl WormholeTransaction {
         rng: &mut R,
     ) -> Result<Self, &'static str> {
         // 1. Balance check
-        if input_note.value < output_note.value.checked_add(fee).ok_or("Overflow in balance check")? {
+        if input_note.value
+            < output_note
+                .value
+                .checked_add(fee)
+                .ok_or("Overflow in balance check")?
+        {
             return Err("Input note value insufficient to cover output plus fee");
         }
 
@@ -192,7 +197,9 @@ impl WormholeTransaction {
         rng: &mut R,
     ) -> Result<Self, &'static str> {
         if input_note.value != output_note.value {
-            return Err("Hash-for-Gas requires input note value to equal output note value (0 token fee)");
+            return Err(
+                "Hash-for-Gas requires input note value to equal output note value (0 token fee)",
+            );
         }
         if input_note.owner != keypair.public_key.address() {
             return Err("Signer does not own the input note");
@@ -242,7 +249,10 @@ impl WormholeTransaction {
 
         // Rule 2: Merkle membership to anchor
         let input_cm = self.input_note.commitment();
-        if !self.merkle_proof.verify(&input_cm, &self.public_inputs.anchor) {
+        if !self
+            .merkle_proof
+            .verify(&input_cm, &self.public_inputs.anchor)
+        {
             return Err("Invalid Merkle membership proof for input note commitment");
         }
 
@@ -286,7 +296,9 @@ impl WormholeTransaction {
         if (self.public_inputs.flags & FLAG_FAUCET_MINT) != 0 {
             return Ok(());
         }
-        if self.input_note.unlock_timestamp > 0 && median_time_past < self.input_note.unlock_timestamp {
+        if self.input_note.unlock_timestamp > 0
+            && median_time_past < self.input_note.unlock_timestamp
+        {
             return Err("Consensus timelock violation: Input note cannot be spent before unlock_timestamp (MTP < unlock_timestamp)");
         }
         Ok(())

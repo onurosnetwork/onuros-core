@@ -33,7 +33,9 @@ fn block_aggregation_fails_closed_without_a_production_prover() {
 
     let aggregator = BlockAggregator::new(tree);
     assert!(
-        aggregator.build_block_from_transactions(&[tx], 1_700_000_000).is_err(),
+        aggregator
+            .build_block_from_transactions(&[tx], 1_700_000_000)
+            .is_err(),
         "block aggregation must remain disabled until a genuine production proof generator exists"
     );
 }

@@ -6,11 +6,12 @@
 
 pub use crate::mayo_air::{MayoEvaluationAir, MAYO_AIR_WIDTH};
 pub use crate::recursive_air::{RecursiveAggregationAir, RECURSIVE_AIR_WIDTH, ROOTS_LIMBS};
-pub use crate::wormhole_air::{
-    MultiSlotTransitionAir, WormholeTransitionAir, MULTI_SLOT_AIR_WIDTH,
-    MULTI_SLOT_STATEMENT_BITS, MULTI_SLOT_STATEMENT_LIMBS, WORMHOLE_AIR_WIDTH,
-};
 use crate::statement::{encode_tiered_public_statement, TIERED_PUBLIC_STATEMENT_LIMBS};
+pub use crate::wormhole_air::{
+    MultiSlotTransitionAir, WormholeTransitionAir, MULTI_SLOT_AIR_WIDTH, MULTI_SLOT_STATEMENT_BITS,
+    MULTI_SLOT_STATEMENT_LIMBS, WORMHOLE_AIR_WIDTH,
+};
+use onuros_protocol::WormholeTransaction;
 use p3_challenger::{HashChallenger, SerializingChallenger32};
 use p3_commit::ExtensionMmcs;
 use p3_dft::Radix2DitParallel;
@@ -24,7 +25,6 @@ use p3_merkle_tree::MerkleTreeMmcs;
 use p3_symmetric::{CompressionFunctionFromHasher, SerializingHasher};
 use p3_uni_stark::{prove, verify, Proof, StarkConfig};
 use std::time::Instant;
-use onuros_protocol::WormholeTransaction;
 
 pub type Val = KoalaBear;
 pub type Challenge = BinomialExtensionField<Val, 4>;
@@ -87,10 +87,21 @@ fn decompose_29bit(val: u64) -> (u32, u32, [Val; 29]) {
 }
 
 /// Generates a balance/range subcircuit trace. It does not bind transaction public inputs or prove note membership/ownership/nullifiers.
-pub fn generate_transition_trace(transactions: &[WormholeTransaction], min_rows: usize) -> Result<RowMajorMatrix<Val>, String> {
+pub fn generate_transition_trace(
+    transactions: &[WormholeTransaction],
+    min_rows: usize,
+) -> Result<RowMajorMatrix<Val>, String> {
     for (index, tx) in transactions.iter().enumerate() {
-        for (label, value) in [("input", tx.input_note.value), ("output", tx.output_note.value), ("fee", tx.public_inputs.fee)] {
-            if value > MAX_SAFE_NOTE_VALUE { return Err(format!("transaction {index} {label} value {value} exceeds the 29-bit circuit limit")); }
+        for (label, value) in [
+            ("input", tx.input_note.value),
+            ("output", tx.output_note.value),
+            ("fee", tx.public_inputs.fee),
+        ] {
+            if value > MAX_SAFE_NOTE_VALUE {
+                return Err(format!(
+                    "transaction {index} {label} value {value} exceeds the 29-bit circuit limit"
+                ));
+            }
         }
     }
     let rows = min_rows.max(transactions.len().next_power_of_two().max(8));
@@ -141,18 +152,33 @@ pub fn generate_multi_slot_trace(
     tx: &onuros_protocol::TieredTransaction,
     min_rows: usize,
 ) -> Result<RowMajorMatrix<Val>, String> {
-    if tx.input_slots.is_empty() || tx.output_slots.is_empty() { return Err("multi-slot circuit requires input and output slots".to_string()); }
-    if tx.public_inputs.fee > MAX_SAFE_NOTE_VALUE { return Err("multi-slot fee exceeds the 29-bit circuit limit".to_string()); }
-    for (i, slot) in tx.input_slots.iter().enumerate() { if slot.note.value > MAX_SAFE_NOTE_VALUE { return Err(format!("input slot {i} exceeds the 29-bit circuit limit")); } }
-    for (i, slot) in tx.output_slots.iter().enumerate() { if slot.note.value > MAX_SAFE_NOTE_VALUE { return Err(format!("output slot {i} exceeds the 29-bit circuit limit")); } }
+    if tx.input_slots.is_empty() || tx.output_slots.is_empty() {
+        return Err("multi-slot circuit requires input and output slots".to_string());
+    }
+    if tx.public_inputs.fee > MAX_SAFE_NOTE_VALUE {
+        return Err("multi-slot fee exceeds the 29-bit circuit limit".to_string());
+    }
+    for (i, slot) in tx.input_slots.iter().enumerate() {
+        if slot.note.value > MAX_SAFE_NOTE_VALUE {
+            return Err(format!("input slot {i} exceeds the 29-bit circuit limit"));
+        }
+    }
+    for (i, slot) in tx.output_slots.iter().enumerate() {
+        if slot.note.value > MAX_SAFE_NOTE_VALUE {
+            return Err(format!("output slot {i} exceeds the 29-bit circuit limit"));
+        }
+    }
     let slots_count = tx.input_slots.len().max(tx.output_slots.len());
     let rows = min_rows.max(slots_count.next_power_of_two().max(8));
     let mut values = Vec::with_capacity(rows * MULTI_SLOT_AIR_WIDTH);
     let mut input_total = 0u64;
     let mut output_total = 0u64;
     let fee_val = Val::new(tx.public_inputs.fee as u32);
-    let public_statement = encode_tiered_public_statement(&tx.public_inputs).map_err(str::to_string)?;
-    if public_statement.len() != TIERED_PUBLIC_STATEMENT_LIMBS || public_statement.len() != MULTI_SLOT_STATEMENT_LIMBS {
+    let public_statement =
+        encode_tiered_public_statement(&tx.public_inputs).map_err(str::to_string)?;
+    if public_statement.len() != TIERED_PUBLIC_STATEMENT_LIMBS
+        || public_statement.len() != MULTI_SLOT_STATEMENT_LIMBS
+    {
         return Err("canonical public statement has an unexpected width".to_string());
     }
     let mut public_statement_bits = Vec::with_capacity(MULTI_SLOT_STATEMENT_BITS);
@@ -183,10 +209,17 @@ pub fn generate_multi_slot_trace(
         let (_out_lo, _out_hi, out_bits) = decompose_29bit(out_val_raw);
         let (_fee_lo, _fee_hi, fee_bits) = decompose_29bit(tx.public_inputs.fee);
 
-        input_total = input_total.checked_add(in_val_raw).ok_or("multi-slot input total overflow")?;
-        output_total = output_total.checked_add(out_val_raw).ok_or("multi-slot output total overflow")?;
+        input_total = input_total
+            .checked_add(in_val_raw)
+            .ok_or("multi-slot input total overflow")?;
+        output_total = output_total
+            .checked_add(out_val_raw)
+            .ok_or("multi-slot output total overflow")?;
         if input_total > MAX_SAFE_NOTE_VALUE || output_total > MAX_SAFE_NOTE_VALUE {
-            return Err("multi-slot cumulative input/output total exceeds the 29-bit circuit limit".to_string());
+            return Err(
+                "multi-slot cumulative input/output total exceeds the 29-bit circuit limit"
+                    .to_string(),
+            );
         }
         let (_input_total_lo, _input_total_hi, input_total_bits) = decompose_29bit(input_total);
         let (_output_total_lo, _output_total_hi, output_total_bits) = decompose_29bit(output_total);
@@ -195,7 +228,11 @@ pub fn generate_multi_slot_trace(
         let out_val = Val::new(out_val_raw as u32);
 
         let is_active = Val::new(1);
-        let is_final = if k + 1 == slots_count { Val::new(1) } else { Val::new(0) };
+        let is_final = if k + 1 == slots_count {
+            Val::new(1)
+        } else {
+            Val::new(0)
+        };
         let in_is_dummy = if in_dummy { Val::new(1) } else { Val::new(0) };
         let out_is_dummy = if out_dummy { Val::new(1) } else { Val::new(0) };
 
@@ -230,15 +267,26 @@ pub fn generate_multi_slot_trace(
 }
 
 /// Generates a partial MAYO arithmetic trace; it does not verify a MAYO signature.
-pub fn generate_mayo_air_trace(terms: &[(Val, Val, Val, Val)], min_rows: usize) -> Result<RowMajorMatrix<Val>, String> {
-    for (i, (s_i, s_j, _, _)) in terms.iter().enumerate() { if s_i.as_canonical_u32() > 15 || s_j.as_canonical_u32() > 15 { return Err(format!("MAYO signature limb at term {i} is outside GF(16)")); } }
+pub fn generate_mayo_air_trace(
+    terms: &[(Val, Val, Val, Val)],
+    min_rows: usize,
+) -> Result<RowMajorMatrix<Val>, String> {
+    for (i, (s_i, s_j, _, _)) in terms.iter().enumerate() {
+        if s_i.as_canonical_u32() > 15 || s_j.as_canonical_u32() > 15 {
+            return Err(format!("MAYO signature limb at term {i} is outside GF(16)"));
+        }
+    }
     let rows = min_rows.max(terms.len().next_power_of_two().max(8));
     let mut values = Vec::with_capacity(rows * MAYO_AIR_WIDTH);
     let mut acc = Val::new(0);
 
     for (i, &(s_i, s_j, p_val, e_coeff)) in terms.iter().enumerate() {
         let term = e_coeff * s_i * p_val * s_j;
-        let is_final = if i + 1 == terms.len() { Val::new(1) } else { Val::new(0) };
+        let is_final = if i + 1 == terms.len() {
+            Val::new(1)
+        } else {
+            Val::new(0)
+        };
 
         // Decompose s_i and s_j into 4 boolean bits
         let si_u = s_i.as_canonical_u32();
@@ -322,7 +370,15 @@ pub fn prove_recursive_aggregation(
     _child2_out: &[u8; 32],
     _log_blowup: usize,
     _num_queries: usize,
-) -> Result<(Proof<WormholeStarkConfig>, usize, std::time::Duration, std::time::Duration), String> {
+) -> Result<
+    (
+        Proof<WormholeStarkConfig>,
+        usize,
+        std::time::Duration,
+        std::time::Duration,
+    ),
+    String,
+> {
     Err("recursive proof aggregation is disabled: child STARK proofs are not verified inside the outer circuit".to_string())
 }
 
@@ -349,19 +405,29 @@ pub fn verify_checkpoint_recursive(
 
 /// Proves and verifies only the current balance/range AIR witness. The proof is not
 /// bound to `WormholePublicInputs` and is NOT a transaction-validity proof.
-#[deprecated(note = "partial balance AIR only; not bound to transaction public inputs and not safe for consensus")]
+#[deprecated(
+    note = "partial balance AIR only; not bound to transaction public inputs and not safe for consensus"
+)]
 pub fn prove_and_verify_batch(
     transactions: &[WormholeTransaction],
     log_blowup: usize,
     num_queries: usize,
-) -> Result<(Proof<WormholeStarkConfig>, usize, std::time::Duration, std::time::Duration), String> {
+) -> Result<
+    (
+        Proof<WormholeStarkConfig>,
+        usize,
+        std::time::Duration,
+        std::time::Duration,
+    ),
+    String,
+> {
     let config = create_stark_config(log_blowup, num_queries);
     let air = WormholeTransitionAir;
     let trace = generate_transition_trace(transactions, 8)?;
 
     let start_prove = Instant::now();
-    let proof = prove(&config, &air, trace, &[])
-        .map_err(|e| format!("STARK proving failed: {:?}", e))?;
+    let proof =
+        prove(&config, &air, trace, &[]).map_err(|e| format!("STARK proving failed: {:?}", e))?;
     let prove_duration = start_prove.elapsed();
 
     let start_verify = Instant::now();
@@ -395,19 +461,16 @@ mod tests {
 
         let out_note = Note::new(recip.public_key.address(), 950_000, [0x02; 32]);
         let tx = WormholeTransaction::create(
-            &sender,
-            [0x11; 32],
-            input_note,
-            proof,
-            root,
-            out_note,
-            50_000,
-            &mut rng,
+            &sender, [0x11; 32], input_note, proof, root, out_note, 50_000, &mut rng,
         )
         .expect("tx");
 
         let res = prove_and_verify_batch(&[tx], 2, 16);
-        assert!(res.is_ok(), "STARK prove and verify must succeed: {:?}", res.err());
+        assert!(
+            res.is_ok(),
+            "STARK prove and verify must succeed: {:?}",
+            res.err()
+        );
 
         let (_, size, prove_time, verify_time) = res.unwrap();
         println!("Partial balance AIR proving time:  {:.2?}", prove_time);
@@ -437,12 +500,18 @@ mod tests {
         let root2 = [0x99; 32];
 
         let res = prove_recursive_aggregation(&root0, &root1, &root1, &root2, 2, 16);
-        assert!(res.is_err(), "Recursive aggregation must fail closed until child proofs are verified");
+        assert!(
+            res.is_err(),
+            "Recursive aggregation must fail closed until child proofs are verified"
+        );
 
         // Tamper with continuity: child1_out != child2_in
         let bad_root1 = [0x56; 32];
         let fail_res = prove_recursive_aggregation(&root0, &root1, &bad_root1, &root2, 2, 16);
-        assert!(fail_res.is_err(), "State continuity failure must be rejected");
+        assert!(
+            fail_res.is_err(),
+            "State continuity failure must be rejected"
+        );
     }
 
     #[test]
@@ -474,10 +543,12 @@ mod tests {
         let config = create_stark_config(2, 16);
         let air = MultiSlotTransitionAir;
         let trace = generate_multi_slot_trace(&tx, 8).expect("valid tiered transaction values");
-        let public_statement = encode_tiered_public_statement(&tx.public_inputs).expect("valid tiered public statement");
+        let public_statement = encode_tiered_public_statement(&tx.public_inputs)
+            .expect("valid tiered public statement");
         assert_eq!(public_statement.len(), MULTI_SLOT_STATEMENT_LIMBS);
 
-        let proof = prove(&config, &air, trace.clone(), &public_statement).expect("multi slot prove");
+        let proof =
+            prove(&config, &air, trace.clone(), &public_statement).expect("multi slot prove");
         assert!(verify(&config, &air, &proof, &public_statement).is_ok());
 
         for (index, label) in [
@@ -504,7 +575,7 @@ mod tests {
             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 prove(&config, &air, bad_trace, &public_statement)
             })) {
-                Err(_) => true,       // Plonky3's debug constraint checker panics.
+                Err(_) => true, // Plonky3's debug constraint checker panics.
                 Ok(result) => result.is_err(),
             }
         };
@@ -544,8 +615,14 @@ mod tests {
         }
         oversized_aggregate.public_inputs.fee = 0;
         assert!(
-            oversized_aggregate.input_slots.iter().all(|s| s.note.value <= MAX_SAFE_NOTE_VALUE)
-                && oversized_aggregate.output_slots.iter().all(|s| s.note.value <= MAX_SAFE_NOTE_VALUE),
+            oversized_aggregate
+                .input_slots
+                .iter()
+                .all(|s| s.note.value <= MAX_SAFE_NOTE_VALUE)
+                && oversized_aggregate
+                    .output_slots
+                    .iter()
+                    .all(|s| s.note.value <= MAX_SAFE_NOTE_VALUE),
             "regression setup must keep every individual note in range"
         );
         assert!(
@@ -566,7 +643,8 @@ mod tests {
         let output = Note::new(recipient.public_key.address(), 900_000, [0x32; 32]);
         let mut tx = WormholeTransaction::create(
             &sender, [0x33; 32], input, proof, root, output, 100_000, &mut rng,
-        ).expect("valid transaction");
+        )
+        .expect("valid transaction");
         tx.input_note.value = MAX_SAFE_NOTE_VALUE + 1;
         assert!(generate_transition_trace(&[tx], 8).is_err());
     }
@@ -576,6 +654,4 @@ mod tests {
         let terms = [(Val::new(16), Val::new(1), Val::new(2), Val::new(1))];
         assert!(generate_mayo_air_trace(&terms, 8).is_err());
     }
-
 }
-
