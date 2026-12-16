@@ -32,6 +32,8 @@ pub enum StorageError {
     Codec(&'static str),
     #[error("Double spend detected: Nullifier already spent at height {0}")]
     DoubleSpend(u64),
+    #[error("Block contains duplicate nullifiers")]
+    DuplicateNullifierInBlock,
     #[error("State inconsistency: {0}")]
     InconsistentState(&'static str),
     #[error("Rollback error: {0}")]
@@ -148,9 +150,15 @@ impl WormholeStore {
                 None => 0u64,
             };
 
-            // 2. Verify no nullifiers were already spent (double-spend protection)
+            // 2. Verify nullifiers are unique within this block and unspent on-chain.
+            // The persistent table is not updated until after this loop, so checking only
+            // the table would miss duplicate nullifiers repeated inside the same block.
+            let mut block_nullifiers = std::collections::HashSet::with_capacity(block.public_inputs.len());
             let mut spent_nullifiers = Vec::with_capacity(block.public_inputs.len());
             for pi in &block.public_inputs {
+                if !block_nullifiers.insert(pi.nullifier) {
+                    return Err(StorageError::DuplicateNullifierInBlock);
+                }
                 if let Some(entry) = nullifiers_tab.get(&pi.nullifier)? {
                     return Err(StorageError::DoubleSpend(entry.value()));
                 }
@@ -782,6 +790,43 @@ mod tests {
 
         let err = store.commit_block(&hostile_block);
         assert!(matches!(err, Err(StorageError::DoubleSpend(1))));
+    }
+
+    #[test]
+    fn rejects_duplicate_nullifiers_within_one_block_atomically() {
+        let store = WormholeStore::open_ephemeral().expect("open store");
+        let initial_root = store.get_state_root().expect("initial root");
+        let duplicate = [0xA5; 32];
+        let pi = WormholePublicInputs {
+            anchor: initial_root,
+            nullifier: duplicate,
+            output_commitment: [0x11; 32],
+            fee: 100_000,
+            flags: 0,
+        };
+        let block = Block {
+            header: BlockHeader {
+                previous_hash: [0; 32],
+                height: 1,
+                timestamp: 1_700_000_000,
+                state_root: initial_root,
+                transactions_count: 2,
+                aggregate_proof_hash: [0; 32],
+                coinbase_commitment: [0; 32],
+                target_bits: 0x1f07ffff,
+                nonce: 0,
+            },
+            public_inputs: vec![pi, pi],
+            aggregate_proof: vec![0xAB],
+        };
+
+        assert!(matches!(
+            store.commit_block(&block),
+            Err(StorageError::DuplicateNullifierInBlock)
+        ));
+        assert_eq!(store.get_chain_tip().expect("tip query"), None);
+        assert_eq!(store.get_note_count().expect("note count"), 0);
+        assert!(!store.is_nullifier_spent(&duplicate).expect("nullifier query"));
     }
 
     #[test]
