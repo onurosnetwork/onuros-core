@@ -1,6 +1,8 @@
 //! 32-Level Merkle Tree for Shielded Note Commitments
 
 pub const MERKLE_DEPTH: usize = 32;
+/// Maximum number of leaves representable by a 32-level path.
+pub const MERKLE_CAPACITY: u64 = 1u64 << MERKLE_DEPTH;
 
 /// A 32-level Merkle membership proof proving a note commitment exists in state.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -167,5 +169,14 @@ mod tests {
         // Tampered leaf must fail verification
         let fake_leaf = [0xFF; 32];
         assert!(!proof0.verify(&fake_leaf, &root));
+
+        // The path contains only 32 direction bits. High u64 bits must not
+        // be ignored, otherwise an invalid index aliases a valid membership.
+        let mut aliased = proof0.clone();
+        aliased.leaf_index += MERKLE_CAPACITY;
+        assert!(!aliased.verify(&leaf0, &root));
+
+        assert!(tree.prove(MERKLE_CAPACITY).is_err());
+        assert!(tree.prove(u64::MAX).is_err());
     }
 }
