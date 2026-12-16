@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::broadcast;
 use tracing::{error, info};
-use onuros_daemon::{create_router, AppState, BlockAssemblerService, BlockResponse, StratumServer, WsNotification};
+use onuros_daemon::{create_router, validate_block_envelope, AppState, BlockAssemblerService, BlockResponse, StratumServer, WsNotification};
 use onuros_node::{
     spawn_outbound_peer_worker, start_p2p_listener, Mempool, NetworkService,
 };
@@ -176,9 +176,15 @@ async fn main() {
     let ws_for_rx = ws_sender.clone();
     let on_block_received = Arc::new(move |block_bytes: Vec<u8>| -> bool {
         if let Ok(block) = decode_block(&block_bytes) {
-            let tip = store_for_rx.get_chain_tip().ok().flatten().map(|(h, _)| h).unwrap_or(0);
-            if block.header.height > tip {
-                if let Ok(()) = store_for_rx.commit_block(&block) {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs();
+            if let Err(reason) = validate_block_envelope(&block, &store_for_rx, now) {
+                error!("Rejected peer block #{}: {}", block.header.height, reason);
+                return false;
+            }
+            if let Ok(()) = store_for_rx.commit_block(&block) {
                     info!("Committed Block #{} via P2P sync ({} txs)", block.header.height, block.header.transactions_count);
 
                     // Automatic Epoch-Level Recursive STARK Rollup (every 100 blocks)
