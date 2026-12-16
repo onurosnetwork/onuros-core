@@ -151,8 +151,15 @@ impl BlockAssemblerService {
             .unwrap_or_default();
         let target_bits = onuros_node::calculate_next_target_bits(&recent_headers);
 
-        let total_fees: u64 = valid_txs.iter().map(|tx| tx.public_inputs.fee).sum();
-        let block_reward = (50 * onuros_node::COIN).saturating_add(total_fees);
+        // Sum all canonical transaction fees with checked arithmetic.
+        let total_fees = valid_txs.iter().try_fold(0u64, |total, tx| {
+            total
+                .checked_add(tx.public_inputs.fee)
+                .ok_or_else(|| "Aggregate transaction fees overflow u64".to_string())
+        })?;
+        let block_reward = onuros_node::calculate_block_reward(next_height)
+            .checked_add(total_fees)
+            .ok_or_else(|| "Block subsidy plus transaction fees overflow u64".to_string())?;
 
         Ok(Some(onuros_node::BlockTemplate {
             height: next_height,
