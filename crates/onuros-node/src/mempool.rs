@@ -158,6 +158,9 @@ impl Mempool {
     /// Returns a fee-prioritized batch without removing transactions from the mempool.
     /// Mining templates are replaceable; transactions remain reserved until a block commits.
     pub fn peek_batch(&self, max_count: usize) -> Vec<WormholeTransaction> {
+        if max_count == 0 {
+            return Vec::new();
+        }
         let pending = self.pending.read();
         let by_fee = self.by_fee.read();
         let mut batch = Vec::with_capacity(max_count);
@@ -252,6 +255,7 @@ mod tests {
         assert_eq!(first_template[0].public_inputs.nullifier, nullifier);
         assert_eq!(second_template[0].public_inputs.nullifier, nullifier);
         assert_eq!(mempool.len(), 1, "template generation must not drain the mempool");
+        assert!(mempool.peek_batch(0).is_empty(), "zero-sized batch must be empty");
 
         mempool.remove_committed(&[nullifier]);
         assert!(mempool.is_empty(), "committed transactions must be removed");
