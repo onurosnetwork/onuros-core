@@ -165,7 +165,11 @@ pub async fn start_p2p_listener(
     on_tx_received: Arc<dyn Fn(Vec<u8>) -> bool + Send + Sync>,
 ) -> Result<(), std::io::Error> {
     let listener = TcpListener::bind(bind_addr).await?;
-    let callbacks = P2pCallbacks { on_block_received, on_get_blocks, on_tx_received };
+    let callbacks = P2pCallbacks {
+        on_block_received,
+        on_get_blocks,
+        on_tx_received,
+    };
     tokio::spawn(async move {
         while let Ok((stream, addr)) = listener.accept().await {
             let peer_addr = addr.to_string();
@@ -176,7 +180,12 @@ pub async fn start_p2p_listener(
 
             tokio::spawn(async move {
                 let _ = handle_p2p_connection(
-                    stream, peer_addr, node_id, tip, net, connection_callbacks,
+                    stream,
+                    peer_addr,
+                    node_id,
+                    tip,
+                    net,
+                    connection_callbacks,
                 )
                 .await;
             });
@@ -195,7 +204,11 @@ pub fn spawn_outbound_peer_worker(
     on_get_blocks: Arc<dyn Fn(u64, u32) -> Vec<Vec<u8>> + Send + Sync>,
     on_tx_received: Arc<dyn Fn(Vec<u8>) -> bool + Send + Sync>,
 ) {
-    let callbacks = P2pCallbacks { on_block_received, on_get_blocks, on_tx_received };
+    let callbacks = P2pCallbacks {
+        on_block_received,
+        on_get_blocks,
+        on_tx_received,
+    };
     tokio::spawn(async move {
         loop {
             if let Ok(stream) = TcpStream::connect(&peer_addr).await {
