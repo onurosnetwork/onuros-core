@@ -3,7 +3,7 @@
 //! No association-set membership, note lineage, or nullifier constraints are
 //! implemented in this module.
 
-use p3_air::{Air, AirBuilder, BaseAir, WindowAccess};
+use p3_air::{Air, AirBuilder, BaseAir};
 use p3_field::{Field, PrimeCharacteristicRing};
 use p3_matrix::dense::RowMajorMatrix;
 
